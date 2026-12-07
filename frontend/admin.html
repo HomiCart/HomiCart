@@ -2190,6 +2190,26 @@ async function loadRedLocations() {
   }
 }
 
+// WhatsApp link to a red-flagged customer with a ready message: the pin they saved
+// is in another area than the one they typed — please check it / send the right one.
+function _redWaLink(c) {
+  let d = String(c.phone || '').replace(/\D/g, '');
+  if (d.indexOf('00971') === 0) d = d.slice(5); else if (d.indexOf('971') === 0) d = d.slice(3);
+  if (/^5\d{8}$/.test(d)) d = '0' + d;
+  if (!/^05\d{8}$/.test(d)) return '';
+  const typed = String(c.area || '').split(' - ').pop().trim();
+  const det = (c.detected && c.detected.length) ? c.detected.join(' / ') : '';
+  const map = (c.lat && c.lng) ? 'https://www.google.com/maps?q=' + c.lat + ',' + c.lng : '';
+  const NL = '\n';
+  let msg = 'السلام عليكم ' + String(c.name || '').trim() + ' 👋' + NL + NL;
+  msg += det
+    ? 'لاحظنا إن اللوكيشن المسجّل على الخريطة في منطقة «' + det + '»، بينما المنطقة المكتوبة في طلبك «' + typed + '».'
+    : 'لاحظنا إن اللوكيشن المسجّل على الخريطة مش في منطقة «' + typed + '» المكتوبة في طلبك.';
+  if (map) msg += NL + NL + '📍 اللوكيشن المسجّل عندنا:' + NL + map;
+  msg += NL + NL + 'برجاء التأكد من صحة اللوكيشن، ولو غير صحيح ابعتلنا اللوكيشن الصحيح هنا على الواتساب 🙏';
+  return 'https://wa.me/971' + d.slice(1) + '?text=' + encodeURIComponent(msg);
+}
+
 function renderRedLocations(res) {
   const box = document.getElementById('redLocList');
   const notes = [];
@@ -2206,6 +2226,7 @@ function renderRedLocations(res) {
       const typed = _mvEsc(String(c.area || '').split(' - ').pop());
       const det = (c.detected && c.detected.length) ? _mvEsc(c.detected.join(' | ')) : '';
       const map = 'https://www.google.com/maps?q=' + encodeURIComponent(c.lat + ',' + c.lng);
+      const wa  = _redWaLink(c);
       const btnCss = 'font-family:Alexandria,sans-serif;font-size:.78rem;font-weight:700;padding:.45rem .9rem;border-radius:8px;cursor:pointer;white-space:nowrap;';
       return `<div id="red-${id}" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:.8rem 1rem;margin-bottom:.6rem">
         <div style="display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap">
@@ -2219,6 +2240,7 @@ function renderRedLocations(res) {
         </div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap">
           <a href="${map}" target="_blank" rel="noopener" style="${btnCss}background:rgba(24,191,239,.12);border:1px solid rgba(24,191,239,.5);color:#18bfef;text-decoration:none"><i class="fas fa-map"></i> افتح الخريطة</a>
+          ${wa ? `<a href="${wa}" target="_blank" rel="noopener" style="${btnCss}background:rgba(37,211,102,.12);border:1px solid rgba(37,211,102,.5);color:#25d366;text-decoration:none"><i class="fab fa-whatsapp"></i> واتساب للعميل</a>` : ''}
           <button onclick="reviewRedLocation('${id}', false)" style="${btnCss}background:rgba(40,200,100,.15);border:1px solid rgba(40,200,100,.5);color:#28c864">✅ صح</button>
           ${det ? `<button onclick="reviewRedLocation('${id}', true)" style="${btnCss}background:rgba(40,200,100,.15);border:1px solid rgba(40,200,100,.5);color:#28c864" title="كل اللي يكتب نفس الاسم وموقعه في نفس المنطقة ما يتعلّمش أحمر">✅ صح + احفظ الاسم الدارج</button>` : ''}
           <button onclick="skipRedLocation('${id}')" style="${btnCss}background:none;border:1px solid rgba(255,255,255,.2);color:rgba(255,255,255,.55)">تخطّي (هراجعه)</button>
