@@ -963,12 +963,12 @@ async function renderStorePage(storeKey) {
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:.9rem">
           <div style="flex:1;min-width:140px">
             <label style="font-size:11px;color:rgba(255,255,255,.35);display:block;margin-bottom:3px">Latitude</label>
-            <input type="number" id="proc-lat-${storeKey}" step="any" value="24.5144395" placeholder="24.5144395"
+            <input type="text" inputmode="decimal" id="proc-lat-${storeKey}" oninput="_coordFieldInput(this, 'proc-lat-${storeKey}', 'proc-lng-${storeKey}')" value="24.5144395" placeholder="24.5144395"
               style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 11px;color:#fff;font-size:13px;outline:none">
           </div>
           <div style="flex:1;min-width:140px">
             <label style="font-size:11px;color:rgba(255,255,255,.35);display:block;margin-bottom:3px">Longitude</label>
-            <input type="number" id="proc-lng-${storeKey}" step="any" value="54.375908" placeholder="54.375908"
+            <input type="text" inputmode="decimal" id="proc-lng-${storeKey}" oninput="_coordFieldInput(this, 'proc-lat-${storeKey}', 'proc-lng-${storeKey}')" value="54.375908" placeholder="54.375908"
               style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 11px;color:#fff;font-size:13px;outline:none">
           </div>
           <button onclick="procGetLocation('${storeKey}')"
@@ -2828,9 +2828,9 @@ function procGetLocation(storeKey) {
     var batchId  = batchSel ? batchSel.value : '';
     if (!batchId) { toast('اختر دورة (Batch) أولاً', 'error'); return; }
 
-    var lat = (document.getElementById('proc-lat-' + storeKey).value || '').trim();
-    var lng = (document.getElementById('proc-lng-' + storeKey).value || '').trim();
-    if (!lat || !lng) { toast('أدخل نقطة البداية أولاً', 'error'); return; }
+    var pt = _coordRead('proc-lat-' + storeKey, 'proc-lng-' + storeKey);
+    if (!pt) { toast('نقطة البداية مش مظبوطة — اكتبي رقمين زي 25.0445 و 55.1180', 'error'); return; }
+    var lat = String(pt.lat), lng = String(pt.lng);
 
     var btn      = document.getElementById('proc-btn-'     + storeKey);
     var prog     = document.getElementById('proc-prog-'    + storeKey);
@@ -3035,6 +3035,34 @@ function closeMultiVendorModal() {
   document.getElementById('multiVendorModal').style.display = 'none';
 }
 
+// Start-point coordinates arrive pasted in every shape: "25.0445", "25.0445° N", "55.1180E",
+// "25.0445, 55.1180", "25.0445° N, 55.1180° E", Arabic digits, a Google Maps link…
+function _coordNums(s) {
+  s = String(s == null ? '' : s)
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/٫/g, '.');
+  const at = s.indexOf('@'), q = s.search(/[?&](q|query|ll)=/);
+  if (at >= 0) s = s.slice(at + 1); else if (q >= 0) s = s.slice(q);
+  return (s.match(/-?\d+(?:\.\d+)?/g) || []).map(Number).filter(n => !isNaN(n));
+}
+// a whole "lat, lng" pair (or a Maps link) pasted into ONE box → split it into both boxes
+function _coordFieldInput(el, latId, lngId) {
+  const n = _coordNums(el.value);
+  if (n.length < 2 || !/[,،\s@=]/.test(el.value.trim())) return;
+  document.getElementById(latId).value = n[0];
+  document.getElementById(lngId).value = n[1];
+}
+// → { lat, lng } as numbers, or null when the boxes don't hold a usable point
+function _coordRead(latId, lngId) {
+  let lat = _coordNums(document.getElementById(latId).value)[0];
+  let lng = _coordNums(document.getElementById(lngId).value)[0];
+  if (lat == null || lng == null) return null;
+  if (Math.abs(lat) > 45 && Math.abs(lng) < 45) { const t = lat; lat = lng; lng = t; }   // typed the wrong way round
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}
+
 function mvGetLocation() {
   if (!navigator.geolocation) { toast('المتصفح لا يدعم الموقع', 'error'); return; }
   navigator.geolocation.getCurrentPosition(function(pos) {
@@ -3051,9 +3079,9 @@ async function runMultiVendorPipeline() {
 
   if (checked.length === 0) { toast('اختر تاجر واحد على الأقل', 'error'); return; }
 
-  var lat = document.getElementById('mv-lat').value.trim();
-  var lng = document.getElementById('mv-lng').value.trim();
-  if (!lat || !lng) { toast('أدخل نقطة البداية', 'error'); return; }
+  var pt = _coordRead('mv-lat', 'mv-lng');
+  if (!pt) { toast('نقطة البداية مش مظبوطة — اكتبي رقمين زي 25.0445 و 55.1180', 'error'); return; }
+  var lat = String(pt.lat), lng = String(pt.lng);
 
   var btn     = document.getElementById('mv-run-btn');
   var progWrap= document.getElementById('mv-prog-wrap');
@@ -3642,12 +3670,12 @@ function mvPrint(key) {
       <div style="display:flex;gap:.6rem;flex-wrap:wrap">
         <div style="flex:1;min-width:120px">
           <label style="font-size:.72rem;color:rgba(255,255,255,.35);display:block;margin-bottom:3px">Latitude</label>
-          <input type="number" id="mv-lat" step="any" value="24.5144395" placeholder="24.5144395"
+          <input type="text" inputmode="decimal" id="mv-lat" oninput="_coordFieldInput(this, 'mv-lat', 'mv-lng')" value="24.5144395" placeholder="24.5144395"
             style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 11px;color:#fff;font-size:13px;outline:none;box-sizing:border-box">
         </div>
         <div style="flex:1;min-width:120px">
           <label style="font-size:.72rem;color:rgba(255,255,255,.35);display:block;margin-bottom:3px">Longitude</label>
-          <input type="number" id="mv-lng" step="any" value="54.375908" placeholder="54.375908"
+          <input type="text" inputmode="decimal" id="mv-lng" oninput="_coordFieldInput(this, 'mv-lat', 'mv-lng')" value="54.375908" placeholder="54.375908"
             style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 11px;color:#fff;font-size:13px;outline:none;box-sizing:border-box">
         </div>
         <button onclick="mvGetLocation()"
