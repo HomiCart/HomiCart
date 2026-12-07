@@ -2660,7 +2660,7 @@
         </div>
         <div style="display:flex;gap:.8rem;flex-wrap:wrap;align-items:center;margin:.2rem 0 1rem">
           <button type="button" class="btn-cust-secondary" onclick="coEditMini()">
-            <i class="fas fa-pen"></i>&nbsp;تعديل بياناتي
+            <i class="fas fa-pen"></i>&nbsp;تعديل اللوكيشن أو البيانات المسجلة
           </button>
           <a href="javascript:void(0)" onclick="changePhone()"
             style="font-size:.78rem;color:rgba(255,255,255,.4);text-decoration:underline">
@@ -4186,14 +4186,17 @@
   }
 
   // "تعديل بياناتي": swap the summary for the full form + map, pin where it was saved.
+  // The ONLY way a saved pin can change from the site: she opens this herself. The pin starts
+  // where it was saved and is movable; a moved pin is sent with changeLocation=1.
   function coEditMini() {
     _coSetMini(false);
     _coShowFields(true);
+    window._coLocChange = true;
     const loc = window._coLoc;
     requestAnimationFrame(() => setTimeout(() => {
       if (!loc) { _coInitMap(_UAE_CENTER[0], _UAE_CENTER[1], false); _coRequestGPS(); return; }
-      _coInitMap(loc.lat, loc.lng, true, true);
-      _coSetLocStatus('success', '<i class="fas fa-lock"></i>&nbsp;موقعك محفوظ ومثبّت — مش بيتغير لو فتحت الموقع من مكان تاني. لو عايز تغيّره كلمنا');
+      _coInitMap(loc.lat, loc.lng, true, false);
+      _coSetLocStatus('success', '<i class="fas fa-map-marker-alt"></i>&nbsp;ده موقعك المحفوظ — لو عايز تغيّره حرّك الدبوس لمدخل بيتك بالظبط (ودوس «🛰 صورة جوية» عشان تلاقيه)');
     }, 60));
   }
 
@@ -4322,6 +4325,7 @@
     clearTimeout(_coLookupTimer); _coLookupSeq++;
     _coSetMini(false);
     _coShowFields(false);
+    window._coLocChange = false;
     showPage('checkoutPage');
 
     // Start the "does this number already have an order?" check right away,
@@ -4427,15 +4431,19 @@
     if (seq !== _coLookupSeq) return; // number edited while we were looking
 
     window._coCustomerId = cust?.id || '';
+    window._coLocChange = false;
     if (cust) {
       window._coOriginal = {
         phone, name: cust.name || '', whatsapp: cust.whatsapp || phone,
         area: cust.area || '', address: cust.address || '',
         lat: parseFloat(cust.latitude), lng: parseFloat(cust.longitude),
       };
-      _coFill(cust, phone);
+      const cLat = parseFloat(cust.latitude), cLng = parseFloat(cust.longitude);
+      const complete = !!(cust.name && cust.area && cust.address && !isNaN(cLat) && !isNaN(cLng) && !_isDefaultPin(cLat, cLng));
+      if (complete) { _coFill(cust, phone, true); _coSetMini(true, cust, phone); }
+      else _coFill(cust, phone);
       statEl.className = 'cust-lookup-status found';
-      statEl.innerHTML = '<i class="fas fa-check-circle"></i>&nbsp;تم العثور على بياناتك — راجعها وعدّل لو عايز';
+      statEl.innerHTML = '<i class="fas fa-check-circle"></i>&nbsp;تم العثور على بياناتك المسجلة';
     } else {
       window._coOriginal = null;
       _coFill({}, phone); // blank — never carries another person's details over to a new number
@@ -4563,6 +4571,7 @@
       if (!unchanged) {
         const res = await _callScript('createOrUpdateCustomer', {
           phone, name, area, address, whatsapp,
+          changeLocation: (window._coLocChange && !sameLoc) ? '1' : '',
           location    : `https://www.google.com/maps?q=${loc.lat},${loc.lng}`,
           latitude    : String(loc.lat),
           longitude   : String(loc.lng),
@@ -4786,13 +4795,13 @@
       setTimeout(() => {
         const lat = parseFloat(c.latitude)  || _UAE_CENTER[0];
         const lng = parseFloat(c.longitude) || _UAE_CENTER[1];
-        _initEditMap(lat, lng, false, !!(c.latitude && c.longitude) && !_isDefaultPin(lat, lng));
+        _initEditMap(lat, lng, false, false);   // she opened the edit herself → her pin may move
         // Force Leaflet to recalculate tile sizes after layout
         setTimeout(() => { if (_editMap) _editMap.invalidateSize(true); }, 100);
         setTimeout(() => { if (_editMap) _editMap.invalidateSize(true); }, 400);
         // If no saved location, request GPS
         if (!c.latitude || !c.longitude) _requestEditGPS();
-        else _setEditLocStatus('success', '<i class="fas fa-lock"></i>&nbsp;موقعك محفوظ ومثبّت — مش بيتغير لو فتحت الموقع من مكان تاني. لو عايز تغيّره كلمنا');
+        else _setEditLocStatus('success', '<i class="fas fa-map-marker-alt"></i>&nbsp;ده موقعك المحفوظ — لو عايز تغيّره حرّك الدبوس لمدخل بيتك بالظبط (ودوس «🛰 صورة جوية» عشان تلاقيه)');
       }, 50);
     }));
 
@@ -4847,8 +4856,11 @@
       const loc    = pinPos ? { lat: pinPos.lat, lng: pinPos.lng } : (window._editLocation || null);
       const locationUrl = loc ? `https://www.google.com/maps?q=${loc.lat},${loc.lng}` : '';
 
+      const c0 = window._existingCustomer || {};
+      const movedPin = !!loc && (isNaN(parseFloat(c0.latitude)) || Math.abs(parseFloat(c0.latitude) - loc.lat) > 1e-6 || Math.abs(parseFloat(c0.longitude) - loc.lng) > 1e-6);
       const result = await _callScript('createOrUpdateCustomer', {
         phone, name, area, address,
+        changeLocation: movedPin ? '1' : '',
         whatsapp    : whatsapp || phone,
         location    : locationUrl,
         latitude    : loc ? String(loc.lat) : '',
