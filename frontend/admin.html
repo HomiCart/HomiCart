@@ -1756,7 +1756,7 @@ function addMenuItemRow(storeKey, item) {
   row.className = 'menu-item-row';
   row.dataset.itemId = item.id || _newMenuItemId();
   row.draggable = true;
-  row.style.cssText = 'display:flex;gap:.5rem;align-items:center;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:.55rem .7rem;transition:opacity .15s';
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:.55rem .7rem;transition:opacity .15s';
   const inputStyle = 'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:.45rem .65rem;color:#fff;font-family:\'Cairo\',sans-serif;outline:none;box-sizing:border-box;direction:rtl;flex-shrink:0';
   const selectStyle = `${inputStyle};cursor:pointer;font-size:.78rem`;
   row.innerHTML = `
@@ -1769,7 +1769,7 @@ function addMenuItemRow(storeKey, item) {
       <span class="toggle-slider"></span>
     </label>
     <input type="text" class="menu-item-name" placeholder="اسم المنتج" value="${(item.name||'').replace(/"/g,'&quot;')}"
-      style="flex:2;${inputStyle};font-size:.85rem;min-width:0">
+      style="flex:1 1 150px;${inputStyle};font-size:.85rem;min-width:140px;flex-shrink:1">
     <input type="text" class="menu-item-unit" placeholder="وحدة" value="${(item.unit||'كيلو').replace(/"/g,'&quot;')}"
       style="width:70px;font-size:.82rem;${inputStyle}">
     <select class="menu-item-step" title="نوع الكمية" style="width:90px;${selectStyle}">
@@ -1782,6 +1782,13 @@ function addMenuItemRow(storeKey, item) {
       <span style="font-size:.76rem;color:#ffc400">تتبيل</span>
       <label class="toggle" style="flex-shrink:0">
         <input type="checkbox" class="menu-item-marinade" ${item.marinade ? 'checked' : ''}>
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    <div title="لو مفتوح: يظهر للعميل اختيار مقطع / بدون تقطيع" style="display:flex;align-items:center;gap:.3rem;flex-shrink:0;white-space:nowrap">
+      <span style="font-size:.76rem;color:#ffc400">تقطيع</span>
+      <label class="toggle" style="flex-shrink:0">
+        <input type="checkbox" class="menu-item-cut" ${item.cut ? 'checked' : ''}>
         <span class="toggle-slider"></span>
       </label>
     </div>
@@ -1963,6 +1970,7 @@ async function saveMenuItems(storeKey) {
       enabled: row.querySelector('.menu-item-enabled').checked,
       step:    Number(row.querySelector('.menu-item-step').value) || 0.5,
       marinade: row.querySelector('.menu-item-marinade').checked || undefined,
+      cut:      row.querySelector('.menu-item-cut').checked || undefined,
     };
   }).filter(i => i && (i.isDivider || i.isOffer || i.name));
 
