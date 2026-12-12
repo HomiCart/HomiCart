@@ -1544,6 +1544,17 @@
       direction: rtl;
     }
     .menu-item-row.has-qty .menu-item-note-input { display: block; }
+    .menu-item-marinade { display: none; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .45rem; }
+    .menu-item-row.has-qty .menu-item-marinade { display: flex; }
+    .menu-item-marinade span { width: 100%; font-size: .74rem; color: #ffc400; font-weight: 700; }
+    .menu-item-marinade button {
+      flex: 1 1 0; min-width: 0; white-space: nowrap; font-family: 'Cairo', sans-serif; font-size: .74rem; font-weight: 700; cursor: pointer;
+      color: rgba(255,255,255,.8); background: rgba(0,0,0,.2);
+      border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: .3rem .1rem;
+    }
+    .menu-item-marinade button.sel { background: #18bfef; border-color: #18bfef; color: #04121b; }
+    .menu-item-marinade.need button { border-color: #ff6b6b; }
+    .menu-item-marinade.need span { color: #ff6b6b; }
     /* ── Offers — one per row, compact wrapped chips instead of stacked lines ── */
     .menu-offers-list {
       display: flex; flex-direction: column; gap: .6rem;
@@ -5829,6 +5840,11 @@
               ${item.price ? `<span class="menu-item-card-price">${item.price}</span>` : ''}
               <span class="menu-item-card-unit">${item.unit || 'كيلو'}</span>
             </div>
+            ${item.marinade ? `<div class="menu-item-marinade" id="miMar${i}" data-val="">
+              <span>اختار:</span>
+              <button type="button" data-v="متبل" onclick="setMarinade(${i},'متبل')">متبل</button>
+              <button type="button" data-v="غير متبل" onclick="setMarinade(${i},'غير متبل')">غير متبل</button>
+            </div>` : ''}
             <textarea class="menu-item-note-input" id="miNote${i}" rows="1"
               placeholder="ملاحظة خاصة بهذا الصنف..."></textarea>
           </div>
@@ -5883,6 +5899,37 @@
     updateMenuOrderPreview();
   }
 
+  // ── متبل / غير متبل ── items with item.marinade must have one of the two
+  // picked; the choice travels inside the item name ("تكه خروف (متبل)").
+  function _setMarinadeEl(idx, val) {
+    const box = document.getElementById('miMar' + idx);
+    if (!box) return;
+    box.dataset.val = val || '';
+    if (val) box.classList.remove('need');
+    box.querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === val));
+  }
+  function setMarinade(idx, val) {
+    _setMarinadeEl(idx, val);
+    updateMenuOrderPreview();
+  }
+  function _getMarinade(idx) {
+    return document.getElementById('miMar' + idx)?.dataset.val || '';
+  }
+  function _checkMarinade() {
+    let first = null;
+    (window._opMenuItems || []).forEach((item, i) => {
+      if (!item.marinade || !(parseFloat(document.getElementById('miQty' + i)?.value) > 0) || _getMarinade(i)) return;
+      const box = document.getElementById('miMar' + i);
+      if (!box) return;
+      box.classList.add('need');
+      if (!first) first = { item, i };
+    });
+    if (!first) return true;
+    showOrderAlert('اختار «متبل» أو «غير متبل» لصنف: ' + first.item.name);
+    document.getElementById('miCard' + first.i)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  }
+
   function clearAllMenuQty() {
     (window._opMenuItems || []).forEach((_, i) => {
       const inp  = document.getElementById('miQty' + i);
@@ -5890,6 +5937,7 @@
       const row  = document.getElementById('miCard' + i);
       if (inp)  inp.value = 0;
       if (note) note.value = '';
+      _setMarinadeEl(i, '');
       if (row)  row.classList.remove('has-qty');
     });
     updateMenuOrderPreview();
@@ -5981,6 +6029,7 @@
       document.querySelector('#menuItemsBox .menu-items-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
+    if (!_checkMarinade()) return;
     window._opSubOrders = window._opSubOrders || [];
     if (window._opSubOrders.length >= SUBORDER_MAX - 1) return; // already at 4 total
     const invoice = buildMenuOrderInvoice();
@@ -6134,7 +6183,8 @@
       const lineTotal = unitPrice != null ? +(qty * unitPrice).toFixed(2) : null;
       if (lineTotal != null) total += lineTotal;
       else hasUnknownPrice = true;
-      rows.push({ name: item.name, qty, unit: item.unit || 'كيلو', lineTotal });
+      const mar = _getMarinade(i);
+      rows.push({ name: item.name + (mar ? ` (${mar})` : ''), qty, unit: item.unit || 'كيلو', lineTotal });
     });
     return { rows, total: +total.toFixed(2), hasUnknownPrice };
   }
@@ -6535,7 +6585,10 @@
         // sheet shows exactly what's in the bundle, not just its title.
         const contents = item.isOffer && item.offerItems?.length && _ORDER_HIDE_OFFER_CONTENTS.indexOf(item.id) < 0
           ? ` (${item.offerItems.join('، ')})` : '';
-        let line = `عدد ${_formatQtyForOrder(qty, item.unit)}` + (_ORDER_OMIT_NAME.indexOf(item.id) >= 0 ? '' : ` — ${item.name}${contents}`);
+        const mar = _getMarinade(i);
+        let line = `عدد ${_formatQtyForOrder(qty, item.unit)}` + (_ORDER_OMIT_NAME.indexOf(item.id) >= 0
+          ? (mar ? ` — ${mar}` : '')
+          : ` — ${item.name}${contents}` + (mar ? ` (${mar})` : ''));
         if (note) line += ` — (${note})`;
         lines.push(line);
       }
@@ -6556,7 +6609,8 @@
       const qty = parseFloat(document.getElementById('miQty' + i)?.value) || 0;
       if (qty <= 0) return;
       const note = (document.getElementById('miNote' + i)?.value || '').trim();
-      structured.push({ id: item.id, qty, note });
+      const mar = _getMarinade(i);
+      structured.push(mar ? { id: item.id, qty, note, marinade: mar } : { id: item.id, qty, note });
     });
     return structured;
   }
@@ -6603,6 +6657,7 @@
         const card = document.getElementById('miCard'  + idx);
         if (inp)  inp.value = entry.qty;
         if (note && entry.note) note.value = entry.note;
+        if (entry.marinade) _setMarinadeEl(idx, entry.marinade);
         if (card) card.classList.toggle('has-qty', entry.qty > 0);
       });
       // Structured orders never have manually-typed leftover text (the
@@ -6799,6 +6854,7 @@
       fail('يرجى اختيار طريقة التوصيل المفضلة');
       return;
     }
+    if (!_checkMarinade()) return; // متبل / غير متبل still not picked
 
     // A finished basket for a NEW order goes to the checkout page first: it
     // shows the summary + the customer's details (prefilled if known, always
