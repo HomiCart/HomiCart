@@ -1390,18 +1390,21 @@ async function confirmNewBatch() {
   btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري البدء...';
 
   try {
-    // 1. Start new batch
-    const bRes = await api('startNewBatch', { store: _newBatchStore }, 20000);
-    if (!bRes.success) throw new Error(bRes.message || 'فشل إنشاء الدورة');
-
-    // 2. Set order window (start + end) — send as unambiguous UTC ISO so the
+    // 1. Set order window (start + end) FIRST — send as unambiguous UTC ISO so the
     // backend's Date parsing always lands on the same instant the admin
     // picked, regardless of the Apps Script server's own timezone quirks.
-    await api('setStoreOrderWindow', {
+    // The order matters: a batch that is "active" while the OLD end time is
+    // still saved gets closed again at once by the auto-close watcher.
+    const wRes = await api('setStoreOrderWindow', {
       store: _newBatchStore,
       start: new Date(start).toISOString(),
       end:   new Date(end).toISOString()
-    }, 15000);
+    }, 20000);
+    if (wRes && wRes.success === false) throw new Error(wRes.message || 'فشل ضبط الوقت');
+
+    // 2. Start new batch
+    const bRes = await api('startNewBatch', { store: _newBatchStore }, 30000);
+    if (!bRes.success) throw new Error(bRes.message || 'فشل إنشاء الدورة');
 
     const msg = bRes.autoClosedOrders > 0 ? ` — ${bRes.autoClosedOrders} طلب تحول لـ جاري التحضير` : '';
     toast(`✓ دورة جديدة بدأت${msg}`, 'success');
@@ -2494,10 +2497,11 @@ async function masterBatch(kind) {
     render(p.name + '...');
     try {
       if (kind === 'open') {
-        const b = await api('startNewBatch', { store: p.key }, 30000);
-        if (!b.success) throw new Error(b.message || 'فشل إنشاء الدورة');
+        // window first, then the batch — see confirmNewBatch
         const w = await api('setStoreOrderWindow', { store: p.key, start: new Date(start).toISOString(), end: new Date(end).toISOString() }, 20000);
         if (w && w.success === false) throw new Error(w.message || 'فشل ضبط الوقت');
+        const b = await api('startNewBatch', { store: p.key }, 30000);
+        if (!b.success) throw new Error(b.message || 'فشل إنشاء الدورة');
         ok(p.name, 'دورة جديدة' + (b.autoClosedOrders > 0 ? ' — ' + b.autoClosedOrders + ' طلب تحول لـ"جاري التحضير"' : ''));
       } else if (kind === 'close') {
         const c = await api('closeBatch', { store: p.key }, 30000);
