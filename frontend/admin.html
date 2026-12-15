@@ -344,6 +344,9 @@ select option { background:#0d1a28; color:#fff; }
       <div class="nav-item" onclick="switchPage('feedback')">
         <i class="fas fa-comments"></i><span>آراء العملاء</span><span id="fbBadge" class="nav-badge" style="display:none"></span>
       </div>
+      <div class="nav-item" onclick="switchPage('invoices')">
+        <i class="fas fa-file-invoice"></i><span>تعديل فاتورة</span>
+      </div>
 
       <div class="nav-section-label" style="margin-top:.5rem;display:flex;align-items:center;justify-content:space-between;padding-left:.8rem">
         <span>المتاجر</span>
@@ -383,6 +386,42 @@ select option { background:#0d1a28; color:#fff; }
       <div class="fb-filters" id="fbFilters"></div>
       <div id="fbList"><div class="empty-state"><i class="fas fa-spinner fa-spin"></i> جاري التحميل...</div></div>
     </div>
+
+    <!-- ══ INVOICE EDITOR PAGE ══ -->
+    <div id="page-invoices" class="page">
+      <div style="font-size:.8rem;color:rgba(255,255,255,.45);line-height:1.8;margin-bottom:.9rem">
+        عدّلي فاتورة أي أوردر بعد التجميع (إلغاء بند / زيادة / تغيير كمية أو سعر أو رسوم التوصيل). الحفظ بيغيّر الفاتورة والإجمالي في الشيت الأساسي وشيت التصدير وعند العميل، وبعدها تبعتي الصورة أو رسالة الشحن بضغطة.
+      </div>
+      <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem;align-items:center">
+        <select id="inv-store" onchange="invLoad()" class="status-select" style="min-width:150px;padding:.55rem .7rem"></select>
+        <input id="inv-search" type="text" placeholder="🔍 ابحثي بالاسم أو التليفون أو رقم التوصيل" oninput="invRender()"
+          style="flex:1;min-width:200px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:.55rem .8rem;color:#fff;font-family:'Cairo',sans-serif;font-size:.85rem;outline:none;direction:rtl">
+        <button class="fb-btn" onclick="invLoad()"><i class="fas fa-sync-alt"></i> تحديث</button>
+      </div>
+      <div id="invList"><div class="empty-state"><i class="fas fa-file-invoice"></i>اختاري التاجر</div></div>
+    </div>
+
+    <!-- invoice editor popup -->
+    <div id="invModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;overflow:auto;padding:10px">
+      <div style="max-width:680px;margin:0 auto;background:#0f1d2b;border:1px solid rgba(24,191,239,.3);border-radius:14px;padding:14px 14px 16px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem">
+          <div id="invHead" style="line-height:1.7"></div>
+          <button onclick="invClose()" style="background:none;border:none;color:rgba(255,255,255,.6);font-size:1.3rem;cursor:pointer">✕</button>
+        </div>
+        <div id="invRows" style="margin-top:.7rem"></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0">
+          <button class="fb-btn go" onclick="invAddItem()">➕ بند</button>
+          <button class="fb-btn" onclick="invAddFee()">➕ رسوم توصيل</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#16232d;border-radius:10px;padding:.7rem .9rem;margin-bottom:.8rem">
+          <span style="font-weight:700">الإجمالي</span>
+          <span><span id="invTotal" style="font-weight:800;font-size:1.25rem;color:#18bfef">0</span> درهم <span id="invWas" style="font-size:.75rem;color:rgba(255,255,255,.4)"></span></span>
+        </div>
+        <div id="invBtns" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
+        <div id="invMsg" style="margin-top:.6rem;font-size:.78rem;color:rgba(255,255,255,.5);line-height:1.7"></div>
+      </div>
+    </div>
+    <datalist id="invMenuNames"></datalist>
 
     <!-- ══ OVERVIEW PAGE ══ -->
     <div id="page-overview" class="page active">
@@ -660,7 +699,7 @@ function switchPage(id) {
     .find(n => n.getAttribute('onclick')?.includes(id));
   if (clickedNav) clickedNav.classList.add('active');
 
-  const titles = { overview:'📊 نظرة عامة', feedback:'💬 آراء العملاء', 'store-AlRoknAlMasry':'🔴 الركن المصري', 'store-AlFayoumi':'🟡 الفيومي' };
+  const titles = { overview:'📊 نظرة عامة', feedback:'💬 آراء العملاء', invoices:'🧾 تعديل فاتورة', 'store-AlRoknAlMasry':'🔴 الركن المصري', 'store-AlFayoumi':'🟡 الفيومي' };
   document.getElementById('topbarTitle').textContent = titles[id] || id;
 
   if (id.startsWith('store-')) {
@@ -668,6 +707,7 @@ function switchPage(id) {
     renderStorePage(storeKey);
   }
   if (id === 'feedback') loadFeedback();
+  if (id === 'invoices') initInvoicesPage();
 }
 
 // ════════════════════════════════════════════════════════
@@ -3378,11 +3418,12 @@ function _invDraw(inv) {
   x.fillStyle = g; x.fillRect(0, 0, W, HEAD_H);
   x.fillStyle = '#ffffff';
   x.textAlign = 'right'; x.font = '800 44px ' + FONT;
-  x.fillText('فاتورة رقم ' + (inv.no || info.no), W - PAD, 62);
+  x.fillText((inv.no || info.no) ? 'فاتورة رقم ' + (inv.no || info.no) : 'فاتورة', W - PAD, 62);
   x.font = '600 26px ' + FONT;
   x.fillText(inv.vendorName || inv.vendor || '', W - PAD, 118);
   x.textAlign = 'left'; x.direction = 'ltr'; x.font = '800 34px ' + FONT;
   x.fillText(inv.date || _invToday(), PAD, 62);
+  if (inv.edited) { x.direction = 'rtl'; x.font = '800 26px ' + FONT; x.fillStyle = '#fff3b0'; x.fillText('فاتورة معدّلة', PAD, 118); x.fillStyle = '#ffffff'; }
   x.direction = 'rtl';
 
   // customer
@@ -3481,6 +3522,249 @@ async function downloadInvoiceImages() {
   } finally {
     btn.disabled = false; btn.textContent = label;
   }
+}
+
+// ════════════════════════════════════════════════════════
+//  INVOICE EDITOR — edit an order's invoice after the collection, then send the
+//  new invoice image (WhatsApp share) / the shipping-company text in one tap.
+// ════════════════════════════════════════════════════════
+const _inv = { store: '', orders: [], cur: null, menu: [], busy: false };
+
+function _invStoreName(key) { const s = (STORES || []).find(x => x.key === key); return s ? s.name : key; }
+function _invNum(v) { return /^\s*[\d.]+\s*$/.test(String(v == null ? '' : v)) ? parseFloat(v) : null; }
+function _invEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function initInvoicesPage() {
+  const sel = document.getElementById('inv-store');
+  if (!sel.options.length) {
+    sel.innerHTML = (STORES || []).map(s => `<option value="${_invEsc(s.key)}">${_invEsc(s.name)}</option>`).join('');
+    const f = (STORES || []).find(s => s.key === 'AlFalaki');
+    if (f) sel.value = 'AlFalaki';
+  }
+  invLoad();
+}
+
+async function invLoad() {
+  const sel = document.getElementById('inv-store');
+  _inv.store = sel.value;
+  const list = document.getElementById('invList');
+  if (!_inv.store) { list.innerHTML = '<div class="empty-state"><i class="fas fa-file-invoice"></i>اختاري التاجر</div>'; return; }
+  list.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i>جاري التحميل...</div>';
+  try {
+    const res = await api('getInvoiceOrders', { store: _inv.store }, 60000);
+    if (!res?.success) throw new Error(res?.message || 'فشل التحميل');
+    _inv.orders = res.orders || [];
+    invRender();
+  } catch (e) { list.innerHTML = '<div class="empty-state">❌ ' + _invEsc(e.message) + '</div>'; }
+  // the shop's menu (for auto-filling price/unit of an added item)
+  api('getMenuItems', { store: _inv.store }, 15000).then(r => {
+    _inv.menu = (r?.items || []).filter(i => i && !i.isDivider && !i.isInvoiceNote && i.name);
+    document.getElementById('invMenuNames').innerHTML = _inv.menu.map(i => `<option value="${_invEsc(i.name)}">`).join('');
+  }).catch(() => {});
+}
+
+function _invNoKey(o) {
+  const m = String(o.deliveryNo || '').match(/^(\d+)([a-zA-Z]?)$/);
+  return m ? parseInt(m[1], 10) * 100 + (m[2] ? m[2].toLowerCase().charCodeAt(0) - 97 : 0) : 999999;
+}
+
+function invRender() {
+  const list = document.getElementById('invList');
+  const q = (document.getElementById('inv-search').value || '').trim().toLowerCase();
+  let rows = _inv.orders.map((o, i) => ({ o, i }));
+  if (q) rows = rows.filter(({ o }) => (o.name + ' ' + o.phone + ' ' + o.deliveryNo).toLowerCase().includes(q));
+  rows.sort((a, b) => _invNoKey(a.o) - _invNoKey(b.o) || String(b.o.date).localeCompare(String(a.o.date)));
+  if (!rows.length) { list.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i>مفيش أوردرات</div>'; return; }
+  list.innerHTML = rows.map(({ o, i }) => `
+    <div onclick="invOpen(${i})" style="cursor:pointer;display:flex;align-items:center;gap:.7rem;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:.7rem .9rem;margin-bottom:.5rem">
+      <div style="min-width:46px;text-align:center;font-family:'Alexandria',sans-serif;font-weight:800;color:#18bfef;font-size:1.05rem">${o.deliveryNo ? '#' + _invEsc(o.deliveryNo) : '—'}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_invEsc(o.name) || '—'} ${o.isShipping ? '<span style="font-size:.7rem;background:rgba(160,120,255,.2);color:#b79cff;border-radius:6px;padding:1px 6px;margin-right:4px">🚚 شحن</span>' : ''}</div>
+        <div style="font-size:.74rem;color:rgba(255,255,255,.4);font-family:monospace">${_invEsc(o.phone)}</div>
+      </div>
+      <span class="badge badge-${_invEsc(o.status)}">${_statusAr(o.status)}</span>
+      <div style="font-weight:800;min-width:70px;text-align:left">${o.invoiceTotal} <span style="font-size:.7rem;color:rgba(255,255,255,.4)">درهم</span></div>
+    </div>`).join('');
+}
+
+// ── editor ──
+function _invRowsFrom(order) {
+  return (order.rows || []).map(r => {
+    const x = Object.assign({}, r);
+    if (x.kind === 'item') { const n = _invNum(x.price); x.unitPrice = (n != null && x.qty > 0) ? n / x.qty : null; }
+    return x;
+  });
+}
+function _invSig(rows) { return JSON.stringify(rows.map(r => [r.kind, r.name, r.qty, r.unit, String(r.price), r.orig])); }
+
+function invOpen(i) {
+  const o = _inv.orders[i]; if (!o) return;
+  _inv.cur = { i, order: o, rows: _invRowsFrom(o) };
+  _inv.cur.sig = _invSig(_inv.cur.rows);
+  document.getElementById('invMsg').innerHTML = o.status === 'New'
+    ? '⚠️ الأوردر لسه «جديد» — لو العميل عدّل بنفسه هيرجع للأصلي. الأفضل تعدّلي بعد قفل التجميع.' : '';
+  document.getElementById('invHead').innerHTML =
+    `<div style="font-family:'Alexandria',sans-serif;font-weight:800;font-size:1.05rem">${o.deliveryNo ? '#' + _invEsc(o.deliveryNo) + ' — ' : ''}${_invEsc(o.name)}</div>
+     <div style="font-size:.76rem;color:rgba(255,255,255,.45)"><span style="font-family:monospace">${_invEsc(o.phone)}</span> · ${_invStoreName(_inv.store)} · ${_statusAr(o.status)}${o.isShipping ? ' · 🚚 شحن' : ''}</div>`;
+  invDrawRows();
+  invButtons();
+  document.getElementById('invModal').style.display = 'block';
+}
+function invClose() {
+  const c = _inv.cur;
+  if (c && _invSig(c.rows) !== c.sig && !confirm('فيه تعديلات ما اتحفظتش. تقفلي من غير حفظ؟')) return;
+  document.getElementById('invModal').style.display = 'none'; _inv.cur = null;
+}
+
+function invButtons() {
+  const o = _inv.cur.order;
+  document.getElementById('invBtns').innerHTML =
+    `<button id="invBtnSave" class="fb-btn go" onclick="invSave()" style="padding:.6rem 1rem">💾 احفظ</button>
+     <button id="invBtnImg" class="fb-btn" onclick="invImage()" style="padding:.6rem 1rem;border-color:rgba(24,191,239,.5);color:#7fd8f7">📷 الفاتورة</button>` +
+    (o.isShipping ? `<button id="invBtnShip" class="fb-btn" onclick="invShipMsg()" style="padding:.6rem 1rem;border-color:rgba(160,120,255,.5);color:#c4aeff">📝 رسالة الشحن</button>` : '');
+}
+
+function invDrawRows() {
+  const c = _inv.cur;
+  const inp = 'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:.45rem .5rem;color:#fff;font-family:\'Cairo\',sans-serif;font-size:.85rem;outline:none;box-sizing:border-box;';
+  document.getElementById('invRows').innerHTML = c.rows.map((r, i) => {
+    if (r.kind === 'head') return `<div style="text-align:center;color:#18bfef;background:rgba(24,191,239,.08);border-radius:8px;padding:.3rem;margin:.5rem 0 .3rem;font-weight:700;font-size:.82rem">${_invEsc(r.name)}</div>`;
+    if (r.kind === 'text') return `<div style="display:flex;gap:.4rem;align-items:center;color:rgba(255,255,255,.5);font-size:.8rem;margin:.3rem 0"><span style="flex:1">${_invEsc(r.name)}</span><button onclick="invDel(${i})" style="background:none;border:none;color:rgba(255,80,80,.7);cursor:pointer">🗑</button></div>`;
+    if (r.kind === 'fee') return `<div style="display:flex;gap:.4rem;align-items:center;margin:.35rem 0;background:rgba(255,165,0,.06);border-radius:10px;padding:.4rem .5rem">
+        <span style="flex:1;color:#ffb74d;font-weight:700;font-size:.85rem">🚚 ${_invEsc(r.name)}</span>
+        <input id="invp_${i}" type="text" inputmode="decimal" value="${_invEsc(r.price)}" oninput="invSetPrice(${i},this.value)" style="${inp}width:84px;text-align:center">
+        <span style="font-size:.72rem;color:rgba(255,255,255,.4)">درهم</span>
+        <button onclick="invDel(${i})" style="background:none;border:none;color:rgba(255,80,80,.7);cursor:pointer;font-size:1rem">🗑</button></div>`;
+    return `<div style="margin:.4rem 0;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:.45rem .5rem">
+        <div style="display:flex;gap:.4rem;align-items:center">
+          <input type="text" list="invMenuNames" value="${_invEsc(r.name)}" placeholder="اسم الصنف" oninput="invSetName(${i},this.value)" style="${inp}flex:1;min-width:0;direction:rtl">
+          <button onclick="invDel(${i})" style="background:none;border:none;color:rgba(255,80,80,.8);cursor:pointer;font-size:1.05rem" title="مسح البند">🗑</button>
+        </div>
+        <div style="display:flex;gap:.4rem;align-items:center;margin-top:.35rem;flex-wrap:wrap">
+          <span style="font-size:.72rem;color:rgba(255,255,255,.4)">الكمية</span>
+          <input id="invq_${i}" type="text" inputmode="decimal" value="${_invEsc(r.qty)}" oninput="invSetQty(${i},this.value)" style="${inp}width:70px;text-align:center">
+          <input type="text" value="${_invEsc(r.unit)}" oninput="invSetUnit(${i},this.value)" style="${inp}width:78px;text-align:center">
+          <span style="font-size:.72rem;color:rgba(255,255,255,.4);margin-right:auto">السعر</span>
+          <input id="invp_${i}" type="text" inputmode="decimal" value="${_invEsc(r.price)}" oninput="invSetPrice(${i},this.value)" style="${inp}width:84px;text-align:center">
+          <span style="font-size:.72rem;color:rgba(255,255,255,.4)">درهم</span>
+        </div></div>`;
+  }).join('') || '<div class="empty-state" style="padding:1rem">مفيش بنود — ضيفي بند</div>';
+  invTotal();
+}
+
+function invTotal() {
+  const c = _inv.cur; if (!c) return 0;
+  let s = 0;
+  c.rows.forEach(r => { if (r.kind === 'item' || r.kind === 'fee') { const n = _invNum(r.price); if (n != null) s += n; } });
+  s = Math.round(s * 100) / 100;
+  document.getElementById('invTotal').textContent = s;
+  const was = c.order.invoiceTotal;
+  document.getElementById('invWas').textContent = (_invSig(c.rows) !== c.sig && was !== s) ? '(كان ' + was + ')' : '';
+  return s;
+}
+
+function invSetQty(i, v) {
+  const r = _inv.cur.rows[i]; r.qty = parseFloat(v) || 0;
+  if (r.unitPrice != null && r.qty > 0) {
+    r.price = Math.round(r.qty * r.unitPrice * 100) / 100;
+    const p = document.getElementById('invp_' + i); if (p) p.value = r.price;
+  }
+  invTotal();
+}
+function invSetUnit(i, v) { _inv.cur.rows[i].unit = v; }
+function invSetPrice(i, v) {
+  const r = _inv.cur.rows[i]; r.price = v;
+  if (r.kind === 'item') { const n = _invNum(v); r.unitPrice = (n != null && r.qty > 0) ? n / r.qty : r.unitPrice; }
+  invTotal();
+}
+function invSetName(i, v) {
+  const r = _inv.cur.rows[i]; r.name = v;
+  const m = _inv.menu.find(x => x.name === v);
+  if (m && (r.orig === undefined || r.orig < 0)) {            // an added item picked from the menu → unit + price
+    const up = parseFloat(m.price);
+    r.unit = m.unit || r.unit || 'كيلو';
+    if (!isNaN(up)) { r.unitPrice = up; r.price = Math.round((r.qty || 1) * up * 100) / 100; }
+    invDrawRows();
+  }
+}
+function invDel(i) { _inv.cur.rows.splice(i, 1); invDrawRows(); }
+function invAddItem() {
+  const rows = _inv.cur.rows;
+  // before the delivery-fee row of the last round, else at the end
+  let at = rows.length;
+  for (let k = rows.length - 1; k >= 0; k--) { if (rows[k].kind === 'fee') { at = k; } if (rows[k].kind === 'head') break; }
+  rows.splice(at, 0, { kind: 'item', name: '', qty: 1, unit: 'كيلو', price: '', orig: -1, unitPrice: null });
+  invDrawRows();
+  const el = document.querySelectorAll('#invRows input[list]'); if (el.length) { const t = [...el].find(e => !e.value); (t || el[el.length - 1]).focus(); }
+}
+function invAddFee() {
+  _inv.cur.rows.push({ kind: 'fee', name: 'رسوم التوصيل', price: 0, orig: -1 });
+  invDrawRows();
+}
+
+function _invCleanRows(rows) {
+  return rows.map(r => {
+    if (r.kind === 'item') { const n = _invNum(r.price); return { kind: 'item', name: String(r.name || '').trim(), qty: r.qty, unit: String(r.unit || 'كيلو').trim() || 'كيلو', price: n != null ? n : String(r.price || '').trim(), orig: r.orig === undefined ? -1 : r.orig }; }
+    if (r.kind === 'fee') return { kind: 'fee', name: r.name, price: _invNum(r.price) != null ? _invNum(r.price) : 0 };
+    return { kind: r.kind, name: r.name };
+  }).filter(r => r.name);
+}
+
+async function invSave() {
+  const c = _inv.cur; if (!c || _inv.busy) return false;
+  if (_invSig(c.rows) === c.sig) { toast('مفيش تغييرات تتحفظ', 'info'); return true; }
+  for (const r of c.rows) {
+    if (r.kind === 'item' && !String(r.name || '').trim()) { toast('فيه بند من غير اسم', 'error'); return false; }
+    if (r.kind === 'item' && !(r.qty > 0)) { toast('الكمية لازم تكون أكبر من صفر: ' + (r.name || ''), 'error'); return false; }
+  }
+  _inv.busy = true;
+  const btn = document.getElementById('invBtnSave'); const prev = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> بيحفظ...';
+  try {
+    const res = await apiPost('saveInvoiceEdit', { store: _inv.store, orderId: c.order.orderId, rows: _invCleanRows(c.rows) }, 60000);
+    if (!res?.success) throw new Error(res?.message || 'فشل الحفظ');
+    Object.assign(c.order, { invoiceText: res.invoiceText, invoiceTotal: res.total, items: res.items, rows: res.rows, changed: true });
+    c.rows = _invRowsFrom(c.order); c.sig = _invSig(c.rows);
+    invDrawRows(); invRender();
+    toast('✅ اتحفظت — الإجمالي ' + res.total + ' درهم' + (res.exportUpdated ? ' (وشيت التصدير اتحدّث)' : ''), 'success');
+    return true;
+  } catch (e) { toast('❌ ' + e.message, 'error'); return false; }
+  finally { _inv.busy = false; btn.disabled = false; btn.innerHTML = prev; }
+}
+
+// invoice image — same drawing as the collection's images, marked "معدّلة" when it was changed here
+async function invImage() {
+  const c = _inv.cur; if (!c) return;
+  if (!(await invSave())) return;
+  const o = c.order;
+  try { await Promise.all([document.fonts.load('800 40px Cairo'), document.fonts.load('600 25px Cairo'), document.fonts.load('500 22px Cairo')]); } catch (e) {}
+  const text = (o.deliveryNo ? '🧾 رقم ' + o.deliveryNo + '\n' : '') + o.invoiceText + '\n💰 الإجمالي: ' + o.invoiceTotal + ' درهم';
+  const cv = _invDraw({ vendor: _inv.store, vendorName: _invStoreName(_inv.store), no: o.deliveryNo, name: o.name, phone: o.phone, invoice: text, edited: !!o.changed });
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  const fname = 'فاتورة ' + (o.deliveryNo ? 'رقم ' + o.deliveryNo + ' - ' : '') + String(o.name || '').replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim() + '.png';
+  const file = new File([blob], fname, { type: 'image/png' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('📷 الصورة اتحمّلت — ابعتيها من الواتساب', 'success');
+}
+
+function invShipText(o) {
+  const lines = ['👤 الاسم: ' + (o.name || '—'), '📞 الرقم: ' + o.phone];
+  if (o.area) lines.push('📍 المنطقة: ' + o.area);
+  if (o.address) lines.push('🏠 العنوان: ' + o.address);
+  lines.push(o.location ? '🗺️ اللوكيشن: ' + o.location : '🗺️ اللوكيشن: (مفيش)');
+  lines.push('💰 الإجمالي: ' + o.invoiceTotal + ' درهم');
+  return lines.join('\n');
+}
+async function invShipMsg() {
+  const c = _inv.cur; if (!c) return;
+  if (!(await invSave())) return;
+  const msg = invShipText(c.order);
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  try { await navigator.clipboard.writeText(msg); } catch (e) {}
 }
 
 async function runInsertLateOrders() {
