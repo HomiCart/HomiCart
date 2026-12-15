@@ -2333,10 +2333,16 @@
       font-size: .9rem; line-height: 1.8; text-align: center;
     }
     .delivery-notice {
-      margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 12px; background: rgba(40,200,100,.09);
-      border: 1px solid rgba(40,200,100,.4); color: rgba(255,255,255,.95); font-family: 'Cairo', sans-serif;
-      font-size: .95rem; line-height: 1.9; text-align: center; font-weight: 600;
+      margin: 1rem 0 0; padding: 1rem 1.1rem 1.1rem; border-radius: 16px;
+      background: linear-gradient(135deg, #ffe066, #ffb300); color: #1d1500;
+      border: 2px solid #fff3b0; box-shadow: 0 0 0 4px rgba(255,200,0,.22), 0 6px 22px rgba(255,179,0,.35);
+      font-family: 'Cairo', sans-serif; font-size: 1.2rem; line-height: 1.8; text-align: center; font-weight: 900;
     }
+    .delivery-notice-label {
+      display: inline-block; margin-bottom: .35rem; padding: .1rem .9rem; border-radius: 999px;
+      background: #1d1500; color: #ffd84d; font-size: .8rem; font-weight: 800; letter-spacing: .02em;
+    }
+    .delivery-notice-card { margin: .8rem 0 0; font-size: 1.05rem; padding: .8rem .9rem .9rem; }
     .phone-keep b { color: #18bfef; font-size: 1.05rem; direction: ltr; unicode-bidi: isolate; letter-spacing: .04em; }
   </style>
 </head>
@@ -5126,6 +5132,7 @@
 
           // Render order cards — one round becomes several cards sharing the
           // same order id (see _parseOrderRounds); a plain order is one card.
+          const _dn = await _loadDeliveryNotices();
           const cardHtml = (o, r, dateStr) => `
             <div class="cur-order-card" id="cur-card-${o.id}${r ? '-r' + r.roundIndex : ''}">
               <div class="cur-order-meta">
@@ -5143,6 +5150,7 @@
                   ${o.deliveryOption ? `<span>🚚 ${o.deliveryOption}</span>` : ''}
                   ${o.paymentMethod ? `<span>💳 ${o.paymentMethod}</span>` : ''}
                 </div>` : ''}
+              ${_deliveryNoticeCard(o, _dn)}
               ${o.status === 'Shipped' ? `
               <div class="cust-window-note" style="display:block;margin-top:.6rem">
                 🚚 طلبك اتبعت لشركة الشحن — مش هينفع تعديله أو إلغاؤه دلوقتي. لو محتاج أي تغيير كلمنا.
@@ -6763,14 +6771,27 @@
     }
     return window._dnPromise;
   }
+  function _deliveryNoticeInner(optionText, n) {
+    if (!n) return '';
+    const msg = String((/شحن/.test(String(optionText || '')) ? n.ship : n.meat) || '').trim();
+    if (!msg) return '';
+    return '<div class="delivery-notice-label">📅 موعد التوصيل</div><br>' + _escHtml(msg).replace(/\n/g, '<br>');
+  }
+  // same notice inside an order card — only for orders that are still on their way
+  function _deliveryNoticeCard(o, n) {
+    const a = _orderActivity(o);
+    if (a !== 'new' && a !== 'preparing') return '';
+    const inner = _deliveryNoticeInner(o.deliveryOption, n);
+    return inner ? `<div class="delivery-notice delivery-notice-card">${inner}</div>` : '';
+  }
   async function _showDeliveryNotice(optionText) {
     try {
       const n = await _loadDeliveryNotices();
       const box = document.getElementById('deliveryNoticeBox');
       if (!n || !box) return;
-      const msg = String((/شحن/.test(String(optionText || '')) ? n.ship : n.meat) || '').trim();
-      if (!msg) return;
-      box.innerHTML = '🚚 ' + _escHtml(msg).replace(/\n/g, '<br>');
+      const inner = _deliveryNoticeInner(optionText, n);
+      if (!inner) return;
+      box.innerHTML = inner;
       box.style.display = '';
     } catch (_) { /* the notice is a bonus — never break the success screen */ }
   }
@@ -7254,6 +7275,7 @@
         return;
       }
 
+      const _dn = await _loadDeliveryNotices();
       // Render grouped by store
       list.innerHTML = storesWithOrders.map(({ store: se, orders }) => {
         // Sort newest first
@@ -7287,6 +7309,7 @@
                   ${o.deliveryOption ? `<span>🚚 ${o.deliveryOption}</span>` : ''}
                   ${o.paymentMethod ? `<span>💳 ${o.paymentMethod}</span>` : ''}
                 </div>` : ''}
+              ${_deliveryNoticeCard(o, _dn)}
               <div class="order-card-actions">
                 ${canEdit ? `
                   <button class="btn-edit-order">
