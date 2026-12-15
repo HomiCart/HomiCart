@@ -1874,6 +1874,7 @@
     .status-Preparing  { background: rgba(255,165,0,.15);  color: #ffa500; }
     .status-Delivered  { background: rgba(40,200,100,.15); color: #28c864; }
     .status-Cancelled  { background: rgba(255,80,80,.15);  color: #ff5050; }
+    .status-Shipped    { background: rgba(160,120,255,.16); color: #b79cff; }
     .order-card-invoice {
       display: flex; flex-direction: column; gap: .3rem;
       font-family: 'Cairo', sans-serif; font-size: .84rem;
@@ -2330,6 +2331,11 @@
       margin: 1rem 0 0; padding: .8rem 1rem; border-radius: 12px; background: rgba(24,191,239,.08);
       border: 1px solid rgba(24,191,239,.35); color: rgba(255,255,255,.9); font-family: 'Cairo', sans-serif;
       font-size: .9rem; line-height: 1.8; text-align: center;
+    }
+    .delivery-notice {
+      margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 12px; background: rgba(40,200,100,.09);
+      border: 1px solid rgba(40,200,100,.4); color: rgba(255,255,255,.95); font-family: 'Cairo', sans-serif;
+      font-size: .95rem; line-height: 1.9; text-align: center; font-weight: 600;
     }
     .phone-keep b { color: #18bfef; font-size: 1.05rem; direction: ltr; unicode-bidi: isolate; letter-spacing: .04em; }
   </style>
@@ -3727,14 +3733,14 @@
   function _orderActivity(o) {
     const st = o && o.status;
     if (st === 'New' || st === 'جديد') return 'new';
-    if ((st === 'Preparing' || st === 'جاري التحضير') && (window._batchPhase === 'open' || window._batchPhase === 'closed') && window._batchStart) {
+    if ((st === 'Preparing' || st === 'جاري التحضير' || st === 'Shipped') && (window._batchPhase === 'open' || window._batchPhase === 'closed') && window._batchStart) {
       const t = new Date(o.date).getTime(), start = new Date(window._batchStart).getTime();
       if (!isNaN(t) && !isNaN(start) && t >= start) return 'preparing';
     }
     // Still "Preparing" (not delivered yet) but from an EARLIER cycle — e.g. an order the
     // collection missed, or one waiting for delivery while the next cycle already started.
     // The customer must still SEE it (read-only); it never blocks a new order.
-    if (st === 'Preparing' || st === 'جاري التحضير') {
+    if (st === 'Preparing' || st === 'جاري التحضير' || st === 'Shipped') {
       const t = new Date(o.date).getTime();
       if (!isNaN(t) && Date.now() - t <= PREV_ORDER_DAYS * 86400000) return 'previous';
     }
@@ -5124,7 +5130,7 @@
             <div class="cur-order-card" id="cur-card-${o.id}${r ? '-r' + r.roundIndex : ''}">
               <div class="cur-order-meta">
                 <span class="cur-order-id">${o.id}${r ? ` <span style="opacity:.6;font-weight:600">· ${r.label}</span>` : ''}</span>
-                <span class="cur-order-badge">${_orderActivity(o) === 'previous' ? 'من الدورة السابقة' : _orderActivity(o) === 'preparing' ? 'جاري التحضير' : 'جديد'}</span>
+                <span class="cur-order-badge">${o.status === 'Shipped' ? 'اتبعت لشركة الشحن' : _orderActivity(o) === 'previous' ? 'من الدورة السابقة' : _orderActivity(o) === 'preparing' ? 'جاري التحضير' : 'جديد'}</span>
                 <span class="cur-order-date">${dateStr}</span>
               </div>
               <div class="cur-order-items">${_renderInvoiceLinesHtml(r ? r.breakdownText : (o.invoiceBreakdown || o.items))}</div>
@@ -5137,7 +5143,10 @@
                   ${o.deliveryOption ? `<span>🚚 ${o.deliveryOption}</span>` : ''}
                   ${o.paymentMethod ? `<span>💳 ${o.paymentMethod}</span>` : ''}
                 </div>` : ''}
-              ${_orderActivity(o) === 'previous' ? `
+              ${o.status === 'Shipped' ? `
+              <div class="cust-window-note" style="display:block;margin-top:.6rem">
+                🚚 طلبك اتبعت لشركة الشحن — مش هينفع تعديله أو إلغاؤه دلوقتي. لو محتاج أي تغيير كلمنا.
+              </div>` : _orderActivity(o) === 'previous' ? `
               <div class="cust-window-note" style="display:block;margin-top:.6rem">
                 📦 ده طلب من الدورة السابقة وجاري تحضيره / توصيله — مش هينفع تعديله هنا، ولو محتاج أي تغيير كلمنا. تقدر تعمل طلب جديد في الدورة الحالية من تحت.
               </div>` : _orderActivity(o) === 'preparing' ? `
@@ -6742,6 +6751,30 @@
   }
 
   /* ── Track chosen delivery option ─────────────────────────── */
+  /* ── Delivery-time notice shown at the end of the success screen ──
+     Two messages written by the admin: one for meat / meat+chicken orders,
+     one for chicken-only orders sent by the shipping company («شحن» option). */
+  function _loadDeliveryNotices() {
+    if (!window._dnPromise) {
+      window._dnPromise = _callScript('getDeliveryNotices', {}, 10000)
+        .then(r => (r && r.success !== false) ? { meat: r.meat || '', ship: r.ship || '' } : null)
+        .catch(() => null);
+      window._dnPromise.then(v => { if (!v) window._dnPromise = null; });
+    }
+    return window._dnPromise;
+  }
+  async function _showDeliveryNotice(optionText) {
+    try {
+      const n = await _loadDeliveryNotices();
+      const box = document.getElementById('deliveryNoticeBox');
+      if (!n || !box) return;
+      const msg = String((/شحن/.test(String(optionText || '')) ? n.ship : n.meat) || '').trim();
+      if (!msg) return;
+      box.innerHTML = '🚚 ' + _escHtml(msg).replace(/\n/g, '<br>');
+      box.style.display = '';
+    } catch (_) { /* the notice is a bonus — never break the success screen */ }
+  }
+
   async function selectDeliveryOption(idx) {
     window._opDeliveryChoice = window._opDeliveryOptions?.[idx] || null;
     document.querySelectorAll('#deliveryOptionsBox .delivery-option').forEach((el, i) => {
@@ -6913,6 +6946,7 @@
     const btn = document.getElementById('opSaveBtn');
     if (btn.disabled) return;
     btn.disabled = true;
+    _loadDeliveryNotices();   // warm up the end-of-order delivery message
 
     // Pre-generate OrderID client-side so we can show it even if response is slow
     const clientOrderId = 'O' + Date.now();
@@ -7146,6 +7180,7 @@
           </div>
         </div>
         <div class="phone-keep">📱 طلبك مسجّل على الرقم <b>${customer.phone || ''}</b><br>احتفظ بيه — هو اللي بتدخل بيه لتعديل الطلب أو إلغائه.</div>
+        <div id="deliveryNoticeBox" class="delivery-notice" style="display:none"></div>
         <div class="order-success-btns">
           <button class="btn-op-save" onclick="showMyOrders()">
             <i class="fas fa-list-alt"></i>&nbsp;طلباتي وتعديلها
@@ -7163,6 +7198,7 @@
         </div>
       </div>`;
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    _showDeliveryNotice(deliveryOption);
   }
 
   /* ══════════════════════════════════════════════════════
@@ -7261,7 +7297,7 @@
                   </button>
                 ` : `
                   <span style="font-family:'Cairo',sans-serif;font-size:.78rem;color:rgba(255,255,255,.3)">
-                    ⛔ ${o.status === 'Preparing' || o.status === 'جاري التحضير' ? 'جاري التحضير' : o.status === 'Delivered' ? 'تم التوصيل' : o.status === 'Cancelled' ? 'ملغي' : 'لا يمكن التعديل'}
+                    ⛔ ${o.status === 'Preparing' || o.status === 'جاري التحضير' ? 'جاري التحضير' : o.status === 'Shipped' ? 'اتبعت لشركة الشحن' : o.status === 'Delivered' ? 'تم التوصيل' : o.status === 'Cancelled' ? 'ملغي' : 'لا يمكن التعديل'}
                   </span>
                 `}
               </div>
@@ -7384,7 +7420,7 @@
   }
 
   function _statusAr(s) {
-    return { New: 'جديد', Preparing: 'جاري التحضير', Delivered: 'تم التوصيل', Cancelled: 'ملغي' }[s] || s;
+    return { New: 'جديد', Preparing: 'جاري التحضير', Shipped: 'اتبعت لشركة الشحن', Delivered: 'تم التوصيل', Cancelled: 'ملغي' }[s] || s;
   }
 
   async function loadOrderForEdit(orderId, items, itemsStructured) {

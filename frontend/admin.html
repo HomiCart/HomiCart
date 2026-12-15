@@ -163,6 +163,7 @@ tbody td { padding:.7rem 1rem; vertical-align:middle; }
 .badge-Preparing  { background:rgba(255,165,0,.15);  color:#ffa500; }
 .badge-Delivered  { background:rgba(40,200,100,.15); color:#28c864; }
 .badge-Cancelled  { background:rgba(255,80,80,.15);  color:#ff6060; }
+.badge-Shipped    { background:rgba(160,120,255,.16); color:#b79cff; }
 
 /* Status select in table */
 .status-select {
@@ -464,6 +465,35 @@ select option { background:#0d1a28; color:#fff; }
           </button>
         </div>
         <div id="masterResult" style="margin-top:.9rem;font-size:.82rem;line-height:1.9"></div>
+      </div>
+
+      <!-- ══ DELIVERY NOTICES + SHIPPING ALERT ══ -->
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.22);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
+        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff;display:flex;align-items:center;gap:.5rem">
+          <span>📅</span> رسالة موعد التوصيل (بتظهر للعميل بعد ما يسجل أوردره)
+        </div>
+        <div style="font-size:.78rem;color:rgba(255,255,255,.4);margin:.3rem 0 .9rem;line-height:1.7">
+          اكتبي الرسالة اللي العميل يشوفها في آخر شاشة «تم تسجيل طلبك». لو سبتي خانة فاضية مفيش رسالة بتظهر.
+        </div>
+        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🥩 لو طلب لحوم (الركن المصري) أو لحوم مع فراخ</label>
+        <textarea id="dn-meat" rows="2" placeholder="مثال: التوصيل هيكون يوم الثلاثاء أو الأربع حسب العدد"
+          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.8rem"></textarea>
+        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🚚 لو طلب فراخ فقط مع شركة الشحن (خيار فيه كلمة «شحن»)</label>
+        <textarea id="dn-ship" rows="2" placeholder="مثال: التوصيل غداً بإذن الله"
+          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.9rem"></textarea>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
+          <button id="dnSaveBtn" onclick="saveDeliveryNotices()"
+            style="background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.85rem;font-weight:800;padding:.65rem 1.2rem;border-radius:10px;cursor:pointer">
+            💾 حفظ الرسالتين
+          </button>
+          <button id="dnTestBtn" onclick="sendShipTestMail()"
+            style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Cairo',sans-serif;font-size:.8rem;padding:.6rem 1rem;border-radius:10px;cursor:pointer">
+            📧 إرسال إيميل تجربة لتنبيه الشحن
+          </button>
+        </div>
+        <div style="font-size:.72rem;color:rgba(255,255,255,.35);margin-top:.8rem;line-height:1.7">
+          تنبيه الشحن: أي أوردر بخيار «شحن» بيوصلك إيميل فوراً على jasmine.behery@gmail.com فيه بياناته وزرار واتساب وزرار «اتبعت للشحن».
+        </div>
       </div>
 
       <!-- ══ MULTI-VENDOR DELIVERY CARD ══ -->
@@ -1671,6 +1701,42 @@ function onDeliveryRequireChange(sel) {
   msgInput.value = `لا يمكن اختيار هذا التوصيل إلا بعد تسجيل طلبك من ${vendorName} أولاً`;
 }
 
+// ── Delivery-time notices (shown to the customer after ordering) ──
+async function loadDeliveryNotices() {
+  try {
+    const res = await api('getDeliveryNotices', {}, 12000);
+    if (!res || res.success === false) return;
+    const m = document.getElementById('dn-meat'), s = document.getElementById('dn-ship');
+    if (m) m.value = res.meat || '';
+    if (s) s.value = res.ship || '';
+  } catch(e) { /* silent */ }
+}
+async function saveDeliveryNotices() {
+  const btn = document.getElementById('dnSaveBtn');
+  const prev = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+  try {
+    const res = await api('setDeliveryNotices', {
+      meat: document.getElementById('dn-meat').value.trim(),
+      ship: document.getElementById('dn-ship').value.trim(),
+    }, 15000);
+    if (res?.success) toast('✓ تم حفظ رسائل موعد التوصيل', 'success');
+    else throw new Error(res?.message || 'فشل');
+  } catch(e) { toast('❌ ' + e.message, 'error'); }
+  btn.disabled = false; btn.innerHTML = prev;
+}
+async function sendShipTestMail() {
+  const btn = document.getElementById('dnTestBtn');
+  const prev = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+  try {
+    const res = await api('sendShipTestMail', {}, 30000);
+    if (res?.success) toast('✓ ' + (res.message || 'تم الإرسال'), 'success');
+    else throw new Error(res?.message || 'فشل');
+  } catch(e) { toast('❌ ' + e.message, 'error'); }
+  btn.disabled = false; btn.innerHTML = prev;
+}
+
 async function saveDeliveryOptions(storeKey) {
   const btn  = document.getElementById('saveDeliveryBtn-' + storeKey);
   const chk  = document.getElementById('deliveryEnabled-' + storeKey);
@@ -2007,7 +2073,7 @@ function renderOrdersTable(storeKey, orders) {
   const container = document.getElementById('table-' + storeKey);
   if (!container) return;
   // Only show active orders — completed/cancelled stay in the sheet but are hidden here
-  orders = orders.filter(o => o.status === 'New' || o.status === 'Preparing');
+  orders = orders.filter(o => o.status === 'New' || o.status === 'Preparing' || o.status === 'Shipped');
   if (!orders.length) {
     container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><br>لا توجد طلبات</div>';
     return;
@@ -2044,6 +2110,7 @@ function renderOrdersTable(storeKey, orders) {
               <select class="status-select" onchange="updateSingleStatus('${o.id}','${storeKey}',this)">
                 <option value="New"       ${o.status==='New'       ?'selected':''}>جديد</option>
                 <option value="Preparing" ${o.status==='Preparing' ?'selected':''}>جاري التحضير</option>
+                <option value="Shipped"   ${o.status==='Shipped'   ?'selected':''}>اتبعت للشحن</option>
                 <option value="Delivered" ${o.status==='Delivered' ?'selected':''}>تم التوصيل</option>
                 <option value="Cancelled" ${o.status==='Cancelled' ?'selected':''}>ملغي</option>
               </select>
@@ -2324,7 +2391,7 @@ async function removeLearnedPair(i) {
 //  HELPERS
 // ════════════════════════════════════════════════════════
 function _statusAr(s) {
-  return { New:'جديد', Preparing:'جاري التحضير', Delivered:'تم التوصيل', Cancelled:'ملغي' }[s] || s;
+  return { New:'جديد', Preparing:'جاري التحضير', Shipped:'اتبعت للشحن', Delivered:'تم التوصيل', Cancelled:'ملغي' }[s] || s;
 }
 function _fmtDate(d) {
   if (!d) return '—';
@@ -2372,6 +2439,7 @@ setTimeout(hideOverlay, 6000);
   try {
     await loadStoresList();
     await Promise.all([ loadOverview(), loadVisibility() ]);
+    loadDeliveryNotices();
     // Show GitHub token banner only if no token saved yet
     try {
       const tr = await api('hasGitHubToken', {}, 8000);
