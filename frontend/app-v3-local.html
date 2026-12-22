@@ -2344,7 +2344,13 @@
     }
     .delivery-notice-card { margin: .8rem 0 0; font-size: 1.05rem; padding: .8rem .9rem .9rem; }
     .phone-keep b { color: #18bfef; font-size: 1.05rem; direction: ltr; unicode-bidi: isolate; letter-spacing: .04em; }
-  </style>
+  
+    /* direct shop link: hide the shops list while the shop is being opened */
+    .direct-wait { display:none; text-align:center; padding:4rem 1rem; font-size:1.1rem; }
+    body.direct-opening #storePage .page-header,
+    body.direct-opening #storesContainer { display:none; }
+    body.direct-opening .direct-wait { display:block; }
+</style>
 </head>
 <body>
 
@@ -2410,6 +2416,7 @@
       <div class="teal-rule"></div>
     </div>
     <div class="stores-grid" id="storesContainer"></div>
+    <div class="direct-wait"><i class="fas fa-spinner fa-spin"></i> بنفتحلك المنيو...</div>
   </div>
 
   <!-- ═══ CUSTOMER INFO PAGE ═══ -->
@@ -3803,8 +3810,8 @@
   function askPhone(opts) {
     opts = opts || {};
     if (_pgResolve) return Promise.resolve(null); // already open
-    document.getElementById('pgTitle').textContent = opts.change ? 'اكتب الرقم اللي عايز تطلب بيه' : 'اكتب رقم موبايلك';
-    document.getElementById('pgSub').textContent = opts.change
+    document.getElementById('pgTitle').textContent = opts.title ? opts.title : opts.change ? 'اكتب الرقم اللي عايز تطلب بيه' : 'اكتب رقم موبايلك';
+    document.getElementById('pgSub').textContent = opts.sub ? opts.sub : opts.change
       ? 'هنستخدمه في الطلب ده بدل الرقم الحالي (' + (opts.current || '') + ').'
       : 'هنفتكره في كل المتاجر — وبيه بتلاقي طلبك وتعدّله أو تلغيه.';
     const inp = document.getElementById('pgInput');
@@ -7786,7 +7793,7 @@
   window._editingOrderId = null;
 
   // Boot — fetch dynamic stores, then load window, then render
-  _callScript('getStoresList', {}, 15000)
+  const _storesReady = _callScript('getStoresList', {}, 15000)
     .then(res => {
       if (res?.success && Array.isArray(res.stores) && res.stores.length) {
         stores = res.stores.map(_apiStoreToAppStore);
@@ -7808,6 +7815,42 @@
       } catch(e) {}
     })
     .finally(() => loadOrderWindow().finally(() => renderStores()));
+
+  /* ── Direct shop link:  …/app-v3-local.html?store=falaki ──────────
+     For ads/posts. Skips the shops list: asks for the phone number only,
+     then runs the very same openStore() a tap on the shop's card runs — so a
+     customer who already has an order lands on it, and a new one on the menu.
+     Without ?store= nothing here runs. */
+  const _DIRECT_LINKS = { falaki: 'AlFalaki' };
+  async function _openDirectStore(key) {
+    document.body.classList.add('direct-opening');
+    const done = () => document.body.classList.remove('direct-opening');
+    try {
+      const visP = _callScript('getStoreVisibility', {}, 6000).catch(() => null);
+      if (!_getSavedPhone()) {
+        const ph = await askPhone({
+          title: 'اكتب رقم الجوال',
+          sub: 'ده الرقم اللي هنتواصل معاك عليه لو طلبت. ولو عندك طلب حالي هيظهرلك على طول.',
+        });
+        if (!ph) return;            // closed the box → the normal shops list
+        _applyPhone(ph);
+      }
+      await _storesReady.catch(() => {});
+      const s = stores.find(x => x.key === key);
+      const vis = await visP;
+      if (!s || (vis && vis.success && (vis.visibility || {})[key] === false)) {
+        alert('المتجر مش متاح دلوقتي — جرّب كمان شوية.');
+        return;
+      }
+      // Already picked a shop by hand while we were loading → leave them there
+      if (!document.getElementById('storePage').classList.contains('active')) return;
+      await openStore(s.folder, s.name, s.tag);
+    } finally { done(); }
+  }
+  {
+    const want = (new URLSearchParams(location.search).get('store') || '').trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(_DIRECT_LINKS, want)) _openDirectStore(_DIRECT_LINKS[want]);
+  }
 </script>
 
 <!-- ═══ ORDER COUNTDOWN TIMER (fixed, all pages) ═══ -->
