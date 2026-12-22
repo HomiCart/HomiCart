@@ -506,35 +506,6 @@ select option { background:#0d1a28; color:#fff; }
         <div id="masterResult" style="margin-top:.9rem;font-size:.82rem;line-height:1.9"></div>
       </div>
 
-      <!-- ══ DELIVERY NOTICES + SHIPPING ALERT ══ -->
-      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.22);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
-        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff;display:flex;align-items:center;gap:.5rem">
-          <span>📅</span> رسالة موعد التوصيل (بتظهر للعميل بعد ما يسجل أوردره)
-        </div>
-        <div style="font-size:.78rem;color:rgba(255,255,255,.4);margin:.3rem 0 .9rem;line-height:1.7">
-          اكتبي الرسالة اللي العميل يشوفها في آخر شاشة «تم تسجيل طلبك». لو سبتي خانة فاضية مفيش رسالة بتظهر.
-        </div>
-        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🥩 لو طلب لحوم (الركن المصري) أو لحوم مع فراخ</label>
-        <textarea id="dn-meat" rows="2" placeholder="مثال: التوصيل هيكون يوم الثلاثاء أو الأربع حسب العدد"
-          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.8rem"></textarea>
-        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🚚 لو طلب فراخ فقط مع شركة الشحن (خيار فيه كلمة «شحن»)</label>
-        <textarea id="dn-ship" rows="2" placeholder="مثال: التوصيل غداً بإذن الله"
-          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.9rem"></textarea>
-        <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
-          <button id="dnSaveBtn" onclick="saveDeliveryNotices()"
-            style="background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.85rem;font-weight:800;padding:.65rem 1.2rem;border-radius:10px;cursor:pointer">
-            💾 حفظ الرسالتين
-          </button>
-          <button id="dnTestBtn" onclick="sendShipTestMail()"
-            style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Cairo',sans-serif;font-size:.8rem;padding:.6rem 1rem;border-radius:10px;cursor:pointer">
-            📧 إرسال إيميل تجربة لتنبيه الشحن
-          </button>
-        </div>
-        <div style="font-size:.72rem;color:rgba(255,255,255,.35);margin-top:.8rem;line-height:1.7">
-          تنبيه الشحن: أي أوردر بخيار «شحن» بيوصلك إيميل فوراً على jasmine.behery@gmail.com فيه بياناته وزرار واتساب وزرار «اتبعت للشحن».
-        </div>
-      </div>
-
       <!-- ══ MULTI-VENDOR DELIVERY CARD ══ -->
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,165,0,.2);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #f59e0b">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem">
@@ -610,6 +581,35 @@ select option { background:#0d1a28; color:#fff; }
           <summary style="cursor:pointer;font-size:.82rem;color:rgba(255,255,255,.6)">الأسماء الدارجة المحفوظة</summary>
           <div id="learnedList" style="margin-top:.6rem"></div>
         </details>
+      </div>
+
+      <!-- ══ DELIVERY NOTICES + SHIPPING ALERT ══ -->
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.22);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
+        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff;display:flex;align-items:center;gap:.5rem">
+          <span>📅</span> رسالة موعد التوصيل (بتظهر للعميل بعد ما يسجل أوردره)
+        </div>
+        <div style="font-size:.78rem;color:rgba(255,255,255,.4);margin:.3rem 0 .9rem;line-height:1.7">
+          اكتبي الرسالة اللي العميل يشوفها في آخر شاشة «تم تسجيل طلبك». لو سبتي خانة فاضية مفيش رسالة بتظهر.
+        </div>
+        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🥩 لو طلب لحوم (الركن المصري) أو لحوم مع فراخ</label>
+        <textarea id="dn-meat" rows="2" placeholder="مثال: التوصيل هيكون يوم الثلاثاء أو الأربع حسب العدد"
+          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.8rem"></textarea>
+        <label style="font-size:.78rem;color:rgba(255,255,255,.55);display:block;margin-bottom:4px">🚚 لو طلب فراخ فقط مع شركة الشحن (خيار فيه كلمة «شحن»)</label>
+        <textarea id="dn-ship" rows="2" placeholder="مثال: التوصيل غداً بإذن الله"
+          style="width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-family:'Cairo',sans-serif;font-size:.88rem;outline:none;box-sizing:border-box;direction:rtl;resize:vertical;margin-bottom:.9rem"></textarea>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
+          <button id="dnSaveBtn" onclick="saveDeliveryNotices()"
+            style="background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.85rem;font-weight:800;padding:.65rem 1.2rem;border-radius:10px;cursor:pointer">
+            💾 حفظ الرسالتين
+          </button>
+          <button id="dnTestBtn" onclick="sendShipTestMail()"
+            style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:#fff;font-family:'Cairo',sans-serif;font-size:.8rem;padding:.6rem 1rem;border-radius:10px;cursor:pointer">
+            📧 إرسال إيميل تجربة لتنبيه الشحن
+          </button>
+        </div>
+        <div style="font-size:.72rem;color:rgba(255,255,255,.35);margin-top:.8rem;line-height:1.7">
+          تنبيه الشحن: أي أوردر بخيار «شحن» بيوصلك إيميل فوراً على jasmine.behery@gmail.com فيه بياناته وزرار واتساب وزرار «اتبعت للشحن».
+        </div>
       </div>
 
       <div class="section-head">
