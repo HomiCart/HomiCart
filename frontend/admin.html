@@ -3620,6 +3620,7 @@ function invOpen(i) {
      <div style="font-size:.76rem;color:rgba(255,255,255,.45)"><span style="font-family:monospace">${_invEsc(o.phone)}</span> · ${_invStoreName(_inv.store)} · ${_statusAr(o.status)}${o.isShipping ? ' · 🚚 شحن' : ''}</div>`;
   invDrawRows();
   invButtons();
+  if (o.isShipping) invLoadShipNotice();
   document.getElementById('invModal').style.display = 'block';
 }
 function invClose() {
@@ -3634,6 +3635,7 @@ function invButtons() {
     `<button id="invBtnSave" class="fb-btn go" onclick="invSave()" style="padding:.6rem 1rem">💾 احفظ</button>
      <button id="invBtnImg" class="fb-btn" onclick="invImage()" style="padding:.6rem 1rem;border-color:rgba(24,191,239,.5);color:#7fd8f7">📷 الفاتورة</button>` +
     (o.isShipping && !o.deliveryNo ? `<button id="invBtnNo" class="fb-btn" onclick="invGiveNo()" style="padding:.6rem 1rem;border-color:rgba(255,176,32,.6);color:#ffc24d">🔢 ادّي رقم</button>` : '') +
+    (o.isShipping ? `<button id="invBtnCust" class="fb-btn" onclick="invCustMsg()" style="padding:.6rem 1rem;border-color:rgba(37,211,102,.6);color:#4be08a">📲 رسالة للعميلة</button>` : '') +
     (o.isShipping ? `<button id="invBtnShip" class="fb-btn" onclick="invShipMsg()" style="padding:.6rem 1rem;border-color:rgba(160,120,255,.5);color:#c4aeff">📝 رسالة الشحن</button>` : '');
 }
 
@@ -3777,6 +3779,46 @@ async function invGiveNo() {
     toast('رقم الأوردر ' + res.no + ' ✓ — بعد ما تبعتيه للشحن دوسي «اتبعت للشحن» من الإيميل', 'success');
   } catch (e) { toast('❌ ' + e.message, 'error'); btn.disabled = false; btn.textContent = '🔢 ادّي رقم'; }
   finally { _inv.busy = false; }
+}
+
+// ── customer's WhatsApp message (same shape as the collection's «رسائل_واتساب») ──
+let _shipNotice = '';
+function invLoadShipNotice() {
+  api('getDeliveryNotices', {}, 20000).then(r => { if (r && r.ship) _shipNotice = r.ship; }).catch(() => {});
+}
+function invWaNumber(raw) {
+  let d = String(raw || '').replace(/\D/g, '').replace(/^00/, '');
+  if (d.startsWith('0')) d = '971' + d.slice(1);
+  else if (d.length === 9 && d.startsWith('5')) d = '971' + d;
+  return d;
+}
+function invWaItems(text) {
+  return String(text || '').split(/\n| \| /).map(l => l.trim()).filter(Boolean).map(line => {
+    let m;
+    if ((m = line.match(/^—\s*(.+?)\s*—$/))) return '▫️ ' + m[1] + ':';
+    if ((m = line.match(/^عدد\s+(.+?)\s+—\s+(.+?)(?:\s+—\s+\((.+)\))?$/))) return '• ' + m[2].trim() + ' × ' + m[1].trim() + (m[3] ? ' (' + m[3].trim() + ')' : '');
+    return '• ' + line;
+  }).join('\n');
+}
+function invCustText(o) {
+  const parts = String(o.name || '').trim().split(/\s+/).filter(Boolean);
+  const first = (/^(ام|أم|ابو|أبو|د|د\.|دكتور|دكتورة|الدكتور|الدكتورة|م\.|مهندس|مهندسة)$/.test(parts[0] || '') && parts[1]) ? parts[0] + ' ' + parts[1] : (parts[0] || '');
+  let msg = 'أهلاً بك ' + first + ' 👋\nلديك أوردر مسجل من:\n';
+  if (o.deliveryNo) msg += '\n🧾 رقم الأوردر: ' + o.deliveryNo + '\n';
+  msg += '\n🏪 ' + _invStoreName(_inv.store) + '\n' + invWaItems(o.items) + '\n';
+  msg += '\n💰 الإجمالي: ' + o.invoiceTotal + ' درهم\n';
+  msg += '\n📞 رقم الهاتف المسجل: ' + o.phone + '\n';
+  msg += o.location ? 'وسيتم التوصيل على هذا اللوكيشن 📍\n' + o.location + '\n' : 'لم يتم تسجيل لوكيشن — برجاء إرسال موقعك 📍\n';
+  msg += '\n🚚 ' + (_shipNotice || 'موعد التوصيل: غداً إن شاء الله') + '\n';
+  msg += '\nشكراً لثقتكم 💙';
+  return msg;
+}
+async function invCustMsg() {
+  const c = _inv.cur; if (!c) return;
+  if (!(await invSave())) return;
+  const msg = invCustText(c.order);
+  window.open('https://wa.me/' + invWaNumber(c.order.phone) + '?text=' + encodeURIComponent(msg), '_blank');
+  try { await navigator.clipboard.writeText(msg); } catch (e) {}
 }
 
 function invShipText(o) {
