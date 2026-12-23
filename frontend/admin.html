@@ -2345,7 +2345,7 @@ function _redWaLink(c) {
     : 'لاحظنا إن اللوكيشن المسجّل على الخريطة مش في منطقة «' + typed + '» المكتوبة في طلبك.';
   if (map) msg += NL + NL + '📍 اللوكيشن المسجّل عندنا:' + NL + map;
   msg += NL + NL + 'برجاء التأكد من صحة اللوكيشن، ولو غير صحيح ابعتلنا اللوكيشن الصحيح هنا على الواتساب 🙏';
-  return 'https://wa.me/971' + d.slice(1) + '?text=' + encodeURIComponent(msg);
+  return 'https://api.whatsapp.com/send?phone=971' + d.slice(1) + '&text=' + encodeURIComponent(msg);
 }
 
 function renderRedLocations(res) {
@@ -3800,13 +3800,35 @@ function invWaItems(text) {
     return '• ' + line;
   }).join('\n');
 }
+// item lines with their prices + the shipping cost, from the invoice rows
+function invCustLines(o) {
+  const items = [], fees = [];
+  (o.rows || []).forEach(r => {
+    const price = typeof r.price === 'number' ? r.price + ' درهم' : String(r.price || '').replace(/\s—\s\([\s\S]*/, '').trim();
+    if (r.kind === 'fee') fees.push(Number(r.price) || 0);
+    else if (r.kind === 'head') items.push('▫️ ' + r.name + ':');
+    else if (r.kind === 'item') {
+      const qty = (r.unit === 'كيلو' && Number(r.qty) === 0.5) ? 'نصف كيلو' : r.qty + ' ' + r.unit;
+      items.push('▪️ ' + r.name + ' × ' + qty + (price ? ' — ' + price : ''));
+    }
+  });
+  // the customer's own notes live in the order text, not in the invoice
+  const notes = [];
+  String(o.items || '').replace(/^عدد .+? — (.+?) — \(([\s\S]+?)\)$/gm, (m, name, note) => { notes.push('📝 ' + name.trim() + ': ' + note.trim()); return m; });
+  return {
+    items: items.length ? items.concat(notes).join('\n') : invWaItems(o.items),
+    fee: fees.length ? Math.round(fees.reduce((a, b) => a + b, 0) * 100) / 100 : null
+  };
+}
 function invCustText(o) {
   const parts = String(o.name || '').trim().split(/\s+/).filter(Boolean);
   const first = (/^(ام|أم|ابو|أبو|د|د\.|دكتور|دكتورة|الدكتور|الدكتورة|م\.|مهندس|مهندسة)$/.test(parts[0] || '') && parts[1]) ? parts[0] + ' ' + parts[1] : (parts[0] || '');
   let msg = 'أهلاً بك ' + first + ' 👋\nلديك أوردر مسجل من:\n';
   if (o.deliveryNo) msg += '\n🧾 رقم الأوردر: ' + o.deliveryNo + '\n';
-  msg += '\n🏪 ' + _invStoreName(_inv.store) + '\n' + invWaItems(o.items) + '\n';
-  msg += '\n💰 الإجمالي: ' + o.invoiceTotal + ' درهم\n';
+  const lines = invCustLines(o);
+  msg += '\n🏪 ' + _invStoreName(_inv.store) + '\n' + lines.items + '\n';
+  if (lines.fee != null) msg += '\n🚚 تكلفة الشحن: ' + lines.fee + ' درهم';
+  msg += '\n💰 الإجمالي' + (lines.fee != null ? ' شامل الشحن' : '') + ': ' + o.invoiceTotal + ' درهم\n';
   msg += '\n📞 رقم الهاتف المسجل: ' + o.phone + '\n';
   msg += o.location ? 'وسيتم التوصيل على هذا اللوكيشن 📍\n' + o.location + '\n' : 'لم يتم تسجيل لوكيشن — برجاء إرسال موقعك 📍\n';
   msg += '\n🚚 ' + (_shipNotice || 'موعد التوصيل: غداً إن شاء الله') + '\n';
@@ -3817,7 +3839,7 @@ async function invCustMsg() {
   const c = _inv.cur; if (!c) return;
   if (!(await invSave())) return;
   const msg = invCustText(c.order);
-  window.open('https://wa.me/' + invWaNumber(c.order.phone) + '?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://api.whatsapp.com/send?phone=' + invWaNumber(c.order.phone) + '&text=' + encodeURIComponent(msg), '_blank');
   try { await navigator.clipboard.writeText(msg); } catch (e) {}
 }
 
@@ -3835,7 +3857,7 @@ async function invShipMsg() {
   const c = _inv.cur; if (!c) return;
   if (!(await invSave())) return;
   const msg = invShipText(c.order);
-  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(msg), '_blank');
   try { await navigator.clipboard.writeText(msg); } catch (e) {}
 }
 
