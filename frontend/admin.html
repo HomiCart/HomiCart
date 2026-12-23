@@ -3633,6 +3633,7 @@ function invButtons() {
   document.getElementById('invBtns').innerHTML =
     `<button id="invBtnSave" class="fb-btn go" onclick="invSave()" style="padding:.6rem 1rem">💾 احفظ</button>
      <button id="invBtnImg" class="fb-btn" onclick="invImage()" style="padding:.6rem 1rem;border-color:rgba(24,191,239,.5);color:#7fd8f7">📷 الفاتورة</button>` +
+    (o.isShipping && !o.deliveryNo ? `<button id="invBtnNo" class="fb-btn" onclick="invGiveNo()" style="padding:.6rem 1rem;border-color:rgba(255,176,32,.6);color:#ffc24d">🔢 ادّي رقم</button>` : '') +
     (o.isShipping ? `<button id="invBtnShip" class="fb-btn" onclick="invShipMsg()" style="padding:.6rem 1rem;border-color:rgba(160,120,255,.5);color:#c4aeff">📝 رسالة الشحن</button>` : '');
 }
 
@@ -3763,8 +3764,25 @@ async function invImage() {
   toast('📷 الصورة اتحمّلت — ابعتيها من الواتساب', 'success');
 }
 
+async function invGiveNo() {
+  const c = _inv.cur; if (!c || _inv.busy) return;
+  _inv.busy = true;
+  const btn = document.getElementById('invBtnNo'); btn.disabled = true; btn.textContent = 'ثانية...';
+  try {
+    const res = await apiPost('assignShipNo', { store: _inv.store, orderId: c.order.orderId }, 45000);
+    if (!res?.success) throw new Error(res?.message || 'فشل');
+    c.order.deliveryNo = String(res.no);
+    document.getElementById('invHead').firstElementChild.textContent = '#' + res.no + ' — ' + c.order.name;
+    invButtons(); invRender();
+    toast('رقم الأوردر ' + res.no + ' ✓ — بعد ما تبعتيه للشحن دوسي «اتبعت للشحن» من الإيميل', 'success');
+  } catch (e) { toast('❌ ' + e.message, 'error'); btn.disabled = false; btn.textContent = '🔢 ادّي رقم'; }
+  finally { _inv.busy = false; }
+}
+
 function invShipText(o) {
   const lines = ['👤 الاسم: ' + (o.name || '—'), '📞 الرقم: ' + o.phone];
+  // only the standalone shipping series (101+) is shown to the shipping company
+  if (parseInt(o.deliveryNo, 10) > 100) lines.unshift('🧾 رقم ' + o.deliveryNo);
   if (o.area) lines.push('📍 المنطقة: ' + o.area);
   if (o.address) lines.push('🏠 العنوان: ' + o.address);
   lines.push(o.location ? '🗺️ اللوكيشن: ' + o.location : '🗺️ اللوكيشن: (مفيش)');
