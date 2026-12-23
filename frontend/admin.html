@@ -524,6 +524,18 @@ select option { background:#0d1a28; color:#fff; }
         </div>
       </div>
 
+      <!-- ══ ARCHIVE DELIVERED ══ -->
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.35);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
+        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff">📦 تم التوصيل وترحيل</div>
+        <div style="font-size:.78rem;color:rgba(255,255,255,.45);margin:.3rem 0 .9rem;line-height:1.7">
+          تراجعي القائمة، وبضغطة واحدة: الأوردرات تتعلّم «تم التوصيل» وتتنقل إلى <b style="color:#fff">packup</b>، وفواتير الفلكي تتكتب في شيت <b style="color:#fff">Receipts</b>.
+        </div>
+        <button onclick="openArchive()"
+          style="background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.9rem;font-weight:800;padding:.7rem 1.4rem;border-radius:10px;cursor:pointer">
+          <i class="fas fa-box-archive"></i> راجعي ورحّلي
+        </button>
+      </div>
+
       <!-- ══ MARK DELIVERED BY ROUTE NUMBER ══ -->
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.2);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
         <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff;display:flex;align-items:center;gap:.5rem">
@@ -4193,5 +4205,123 @@ function mvPrint(key) {
   </div>
 </div>
 
+
+<!-- ══ ARCHIVE REVIEW WINDOW ══ -->
+<div id="arcModal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.75);overflow:auto;padding:1rem">
+  <div style="max-width:720px;margin:0 auto;background:#15161c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:1.2rem;color:#fff" dir="rtl">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem">
+      <div style="font-family:'Alexandria',sans-serif;font-weight:800">📦 تم التوصيل وترحيل</div>
+      <button onclick="closeArchive()" style="background:none;border:none;color:#fff;font-size:1.4rem;cursor:pointer">×</button>
+    </div>
+    <div id="arcBody" style="margin-top:.8rem"></div>
+  </div>
+</div>
+<script>
+const ARC_STORE_NAMES = { AlRoknAlMasry:'الركن المصري', AlFalaki:'الفلكي', AlFayoumi:'الفيومي' };
+const ARC_STATUS = { Preparing:'جاري التحضير', Shipped:'اتبعت للشحن', Delivered:'تم التوصيل' };
+let _arc = { orders: [], date: '', busy: false };
+
+function closeArchive() { if (!_arc.busy) document.getElementById('arcModal').style.display = 'none'; }
+
+async function openArchive() {
+  const body = document.getElementById('arcBody');
+  document.getElementById('arcModal').style.display = 'block';
+  body.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i> جاري التحميل...</div>';
+  try {
+    const res = await api('getArchiveList', {}, 45000);
+    if (!res || !res.success) throw new Error(res?.message || 'فشل التحميل');
+    _arc.orders = (res.orders || []).map(o => ({ ...o, on: true }));
+    _arc.orders.sort((a, b) => a.store.localeCompare(b.store) || (parseFloat(a.no) || 1e9) - (parseFloat(b.no) || 1e9));
+    _arc.date = res.today;
+    renderArchive();
+  } catch (e) { body.innerHTML = '<div class="empty-state">تعذر التحميل: ' + _invEsc(e.message) + '</div>'; }
+}
+
+function renderArchive() {
+  const body = document.getElementById('arcBody');
+  if (!_arc.orders.length) { body.innerHTML = '<div class="empty-state">مفيش أوردرات محتاجة ترحيل</div>'; return; }
+  const inp = 'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:8px;color:#fff;padding:6px 8px';
+  let html = '<label style="display:flex;gap:.5rem;align-items:center;font-size:.82rem;margin-bottom:.8rem">تاريخ الفواتير ' +
+    '<input type="date" id="arcDate" value="' + _invEsc(_arc.date) + '" onchange="_arc.date=this.value;renderArchiveSummary()" style="' + inp + ';color-scheme:dark"></label>' +
+    '<div style="display:flex;gap:.5rem;margin-bottom:.5rem">' +
+    '<button onclick="arcAll(true)" style="' + inp + ';cursor:pointer">تحديد الكل</button>' +
+    '<button onclick="arcAll(false)" style="' + inp + ';cursor:pointer">إلغاء الكل</button></div>';
+  let store = '';
+  _arc.orders.forEach((o, i) => {
+    if (o.store !== store) {
+      store = o.store;
+      html += '<div style="font-weight:800;margin:.9rem 0 .3rem;color:#28c864">' + _invEsc(ARC_STORE_NAMES[store] || store) + '</div>';
+    }
+    const warn = o.status === 'Shipped' ? 'color:#ffb020' : 'color:rgba(255,255,255,.45)';
+    html += '<div style="display:flex;gap:.5rem;align-items:center;padding:.4rem 0;border-bottom:1px solid rgba(255,255,255,.07)">' +
+      '<input type="checkbox" ' + (o.on ? 'checked' : '') + ' onchange="_arc.orders[' + i + '].on=this.checked;renderArchiveSummary()" style="width:18px;height:18px">' +
+      '<input value="' + _invEsc(o.no) + '" placeholder="رقم" inputmode="numeric" oninput="_arc.orders[' + i + '].no=this.value.trim();renderArchiveSummary()" style="' + inp + ';width:52px;text-align:center">' +
+      '<div style="flex:1;min-width:0;font-size:.82rem">' + _invEsc(o.name) +
+      '<div style="font-size:.7rem;' + warn + '">' + _invEsc(ARC_STATUS[o.status] || o.status) + '</div></div>' +
+      '<div style="font-size:.82rem;white-space:nowrap">' + o.total + ' درهم</div></div>';
+  });
+  html += '<div id="arcSummary" style="margin-top:1rem"></div>';
+  body.innerHTML = html;
+  renderArchiveSummary();
+}
+
+function arcAll(on) { _arc.orders.forEach(o => o.on = on); renderArchive(); }
+
+// the same merge the server does: one Receipts line per customer number
+function arcFalakiRows() {
+  const map = {}, out = [];
+  _arc.orders.filter(o => o.on && o.store === 'AlFalaki').forEach(o => {
+    const k = o.no ? o.no + '|' + o.phone : o.orderId;
+    if (!map[k]) { map[k] = { no: o.no, total: 0, fee: 0 }; out.push(map[k]); }
+    map[k].total = Math.round((map[k].total + o.total) * 100) / 100;
+    map[k].fee = Math.round((map[k].fee + o.fee) * 100) / 100;
+  });
+  return out.sort((a, b) => (parseFloat(a.no) || 1e9) - (parseFloat(b.no) || 1e9));
+}
+
+function renderArchiveSummary() {
+  const box = document.getElementById('arcSummary');
+  if (!box) return;
+  const count = _arc.orders.filter(o => o.on).length;
+  const rows = arcFalakiRows();
+  const date = _arc.date ? _arc.date.split('-').reverse().join('/') : '—';
+  const r2 = n => Math.round(n * 100) / 100;
+  let html = '';
+  if (rows.length) {
+    const td = 'padding:5px 4px;border:1px solid rgba(255,255,255,.12);text-align:center';
+    const net = r2(rows.reduce((s, r) => s + r.total - r.fee, 0));
+    html += '<div style="font-weight:800;margin-bottom:.4rem">🧾 اللي هيتكتب في Receipts — الفلكي</div>' +
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.74rem"><tr>' +
+      ['التاريخ', 'رقم الفاتورة', 'الإجمالي', 'بدون التوصيل', 'التوصيل'].map(h => '<th style="' + td + '">' + h + '</th>').join('') + '</tr>' +
+      rows.map(r => '<tr>' + [date, _invEsc(r.no || '—'), r.total, r2(r.total - r.fee), r.fee].map(v => '<td style="' + td + '">' + v + '</td>').join('') + '</tr>').join('') +
+      '</table></div><div style="font-size:.8rem;margin-top:.4rem">المجموع بدون التوصيل: <b>' + net + '</b> — نسبة مستحقة 10%: <b>' + r2(net * 0.1) + '</b></div>';
+    if (rows.some(r => !r.no || !r.total)) html += '<div style="color:#ffb020;font-size:.75rem;margin-top:.3rem">⚠️ فيه فاتورة من غير رقم أو إجماليها صفر — راجعيها</div>';
+  }
+  html += '<button id="arcGo" onclick="runArchive()" ' + (count ? '' : 'disabled') +
+    ' style="width:100%;margin-top:1rem;background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;opacity:' + (count ? 1 : .4) + '">✅ رحّلي ' + count + ' أوردر</button>';
+  box.innerHTML = html;
+}
+
+async function runArchive() {
+  const sel = _arc.orders.filter(o => o.on);
+  if (!sel.length || _arc.busy) return;
+  if (!_arc.date) { toast('اختاري التاريخ', 'error'); return; }
+  if (!confirm('هيتعلّم ' + sel.length + ' أوردر «تم التوصيل» ويتنقلوا إلى packup.\nتأكيد؟')) return;
+  const btn = document.getElementById('arcGo');
+  _arc.busy = true; btn.disabled = true; btn.textContent = 'جاري الترحيل...';
+  try {
+    const res = await apiPost('archiveDelivered', { date: _arc.date, items: sel.map(o => ({ store: o.store, orderId: o.orderId, no: o.no })) }, 120000);
+    if (!res || !res.success) throw new Error(res?.message || 'فشل الترحيل');
+    _arc.busy = false;
+    closeArchive();
+    toast('اترحّل ' + res.moved + ' أوردر، و' + res.receipts + ' فاتورة فلكي ✓', 'success');
+    loadOverview();
+  } catch (e) {
+    _arc.busy = false;
+    toast('تعذر الترحيل: ' + e.message, 'error');
+    openArchive();   // reload: shows what is really left
+  }
+}
+</script>
 </body>
 </html>
