@@ -536,6 +536,19 @@ select option { background:#0d1a28; color:#fff; }
         </button>
       </div>
 
+      <!-- ══ SHIPPING COMPANY COLLECTIONS ══ -->
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(24,191,239,.3);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #18bfef">
+        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff">🚚 تحصيلات شركة الشحن</div>
+        <div style="font-size:.78rem;color:rgba(255,255,255,.45);margin:.3rem 0 .9rem;line-height:1.7">
+          ارفعي ملف الـ PDF اللي الشركة بعتته: يقارن المحصّل بإجمالي كل فاتورة، ويحسب الصافي ونسبة 10%.
+        </div>
+        <label style="display:inline-block;background:linear-gradient(135deg,#18bfef,#0e8fc0);color:#fff;font-family:'Alexandria',sans-serif;font-size:.9rem;font-weight:800;padding:.7rem 1.4rem;border-radius:10px;cursor:pointer">
+          <i class="fas fa-file-pdf"></i> ارفعي ملف التحصيلات
+          <input type="file" id="shipColFile" accept="application/pdf,.pdf" onchange="shipColPick(this)" style="display:none">
+        </label>
+        <div id="shipColBox" style="margin-top:1rem" dir="rtl"></div>
+      </div>
+
       <!-- ══ MARK DELIVERED BY ROUTE NUMBER ══ -->
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.2);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
         <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff;display:flex;align-items:center;gap:.5rem">
@@ -4339,7 +4352,7 @@ function renderArchive() {
       '<input type="checkbox" ' + (o.on ? 'checked' : '') + ' onchange="_arc.orders[' + i + '].on=this.checked;renderArchiveSummary()" style="width:18px;height:18px">' +
       '<input value="' + _invEsc(o.no) + '" placeholder="رقم" inputmode="numeric" oninput="_arc.orders[' + i + '].no=this.value.trim();renderArchiveSummary()" style="' + inp + ';width:52px;text-align:center">' +
       '<div style="flex:1;min-width:0;font-size:.82rem">' + _invEsc(o.name) +
-      '<div style="font-size:.7rem;' + warn + '">' + _invEsc(ARC_STATUS[o.status] || o.status) + '</div></div>' +
+      '<div style="font-size:.7rem;' + warn + '">' + _invEsc(ARC_STATUS[o.status] || o.status) + (o.ship ? ' · 🚚 شحن' : '') + '</div></div>' +
       '<div style="font-size:.82rem;white-space:nowrap">' + o.total + ' درهم</div></div>';
   });
   html += '<div id="arcSummary" style="margin-top:1rem"></div>';
@@ -4352,7 +4365,7 @@ function arcAll(on) { _arc.orders.forEach(o => o.on = on); renderArchive(); }
 // the same merge the server does: one Receipts line per customer number
 function arcFalakiRows() {
   const map = {}, out = [];
-  _arc.orders.filter(o => o.on && o.store === 'AlFalaki').forEach(o => {
+  _arc.orders.filter(o => o.on && o.store === 'AlFalaki' && !o.ship).forEach(o => {
     const k = o.no ? o.no + '|' + o.phone : o.orderId;
     if (!map[k]) { map[k] = { no: o.no, total: 0, fee: 0 }; out.push(map[k]); }
     map[k].total = Math.round((map[k].total + o.total) * 100) / 100;
@@ -4379,6 +4392,8 @@ function renderArchiveSummary() {
       '</table></div><div style="font-size:.8rem;margin-top:.4rem">المجموع بدون التوصيل: <b>' + net + '</b> — نسبة مستحقة 10%: <b>' + r2(net * 0.1) + '</b></div>';
     if (rows.some(r => !r.no || !r.total)) html += '<div style="color:#ffb020;font-size:.75rem;margin-top:.3rem">⚠️ فيه فاتورة من غير رقم أو إجماليها صفر — راجعيها</div>';
   }
+  const shipCount = _arc.orders.filter(o => o.on && o.ship).length;
+  if (shipCount) html += '<div style="color:#18bfef;font-size:.75rem;margin-top:.5rem">🚚 ' + shipCount + ' أوردر شحن: هيترحّلوا بس مش هيتكتبوا في تاب الفلكي — بيتحسبوا من تقرير شركة الشحن</div>';
   html += '<button id="arcGo" onclick="runArchive()" ' + (count ? '' : 'disabled') +
     ' style="width:100%;margin-top:1rem;background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;opacity:' + (count ? 1 : .4) + '">✅ رحّلي ' + count + ' أوردر</button>';
   box.innerHTML = html;
@@ -4403,6 +4418,178 @@ async function runArchive() {
     toast('تعذر الترحيل: ' + e.message, 'error');
     openArchive();   // reload: shows what is really left
   }
+}
+</script>
+<script>
+// ════════════════════════════════════════════════════════
+//  SHIPPING COMPANY COLLECTIONS (PDF → compare → save)
+// ════════════════════════════════════════════════════════
+const PDFJS_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let _shipCol = { report: null, res: null, busy: false };
+
+function shipColLoadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = PDFJS_BASE + 'pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.js'; ok(); };
+    s.onerror = () => fail(new Error('تعذر تحميل قارئ الـ PDF — اتأكدي من النت'));
+    document.head.appendChild(s);
+  });
+}
+
+// text pieces of every page, y measured from the top
+async function shipColReadPdf(file) {
+  await shipColLoadPdfJs();
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const pages = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const height = page.getViewport({ scale: 1 }).height;
+    const content = await page.getTextContent();
+    pages.push(content.items.filter(i => i.str && i.str.trim()).map(i => ({
+      s: i.str.trim(), x: i.transform[4], cx: i.transform[4] + i.width / 2, y: height - i.transform[5]
+    })));
+  }
+  return pages;
+}
+
+function shipColParse(pages) {
+  const r2 = n => Math.round(n * 100) / 100;
+  const money = s => Number(String(s).replace(/,/g, ''));
+  const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+  const out = { date: '', reportNo: '', rows: [], problems: [] };
+  let totalCount = null, totalCod = null;
+
+  pages.forEach(items => {
+    const lines = [];
+    items.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(i => {
+      const l = lines[lines.length - 1];
+      if (l && Math.abs(l.y - i.y) < 3) l.items.push(i); else lines.push({ y: i.y, items: [i] });
+    });
+    lines.forEach(l => l.text = l.items.slice().sort((a, b) => a.x - b.x).map(i => i.s).join(' '));
+
+    let end = Infinity;
+    lines.forEach(l => {
+      let m;
+      if ((m = l.text.match(/Dated\s*:\s*(\d{1,2})-([A-Za-z]{3})-(\d{4})/))) out.date = m[1].padStart(2, '0') + '/' + (months[m[2].toLowerCase()] || m[2]) + '/' + m[3];
+      if (!out.reportNo && (m = l.text.match(/(?:^|\s)(\d{12,})(?:\s|$)/))) out.reportNo = m[1];
+      if ((m = l.text.match(/Total Shipments\s*:?\s*(\d+)/i))) { totalCount = Number(m[1]); end = Math.min(end, l.y); }
+      if (/COD Collected/i.test(l.text) && (m = l.text.match(/([\d,]+\.\d{2})/))) totalCod = money(m[1]);
+    });
+
+    const anchors = items.filter(i => /^[A-Z]{1,4}\d{6,}$/.test(i.s) && i.y < end).sort((a, b) => a.y - b.y);
+    anchors.forEach((a, k) => {
+      const to = anchors[k + 1] ? anchors[k + 1].y - 7 : Math.min(end - 3, a.y + 60);
+      const band = items.filter(i => i.y >= a.y - 7 && i.y < to && i !== a).sort((p, q) => p.y - q.y || p.x - q.x);
+      const amounts = band.filter(i => /^-?[\d,]*\d\.\d{2}$/.test(i.s)).sort((p, q) => p.x - q.x);
+      const text = band.map(i => i.s).join(' ');
+      const phone = (text.match(/(?:\+?971|0)?5\d(?:[ -]?\d){7}/) || [''])[0].replace(/[ -]/g, '');
+      const d = text.match(/\b(\d{2})-(\d{2})-(\d{2})\b/);
+      const status = band.find(i => /deliver|return|cancel|pending|hold|transit|fail|reject/i.test(i.s) && !/date/i.test(i.s));
+      const ref = band.find(i => Math.abs(i.cx - a.cx) < 30 && /^\d{1,6}$/.test(i.s));
+      // some PDFs store Arabic as shaped letters in reverse order — unreadable, so leave it empty (the sheet has the name)
+      const arabic = band.filter(i => /[\u0600-\u06FF\uFB50-\uFEFF]/.test(i.s)).map(i => i.s).join(' ');
+      const name = /[\uFB50-\uFEFF]/.test(arabic) ? '' : arabic;
+      const row = {
+        track: a.s, ref: ref ? ref.s : '', name, phone,
+        delivered: d ? '20' + d[3] + '-' + d[2] + '-' + d[1] : '',
+        status: status ? status.s : '',
+        cod: amounts[0] ? money(amounts[0].s) : null,
+        sc: amounts[1] ? money(amounts[1].s) : null,
+        ost: amounts[2] ? money(amounts[2].s) : null
+      };
+      if (row.cod === null || row.sc === null || row.ost === null) out.problems.push('مش قادر أقرا المبالغ في ' + a.s);
+      else if (Math.abs(r2(row.cod - row.sc) - row.ost) > 0.009) out.problems.push('مبالغ ' + a.s + ' مش راكبة على بعض');
+      out.rows.push(row);
+    });
+  });
+
+  // the report's own totals prove that nothing was skipped
+  if (!out.rows.length) out.problems.push('مش لاقي أي شحنة في الملف');
+  if (totalCount !== null && totalCount !== out.rows.length) out.problems.push('الملف فيه ' + totalCount + ' شحنة وأنا قريت ' + out.rows.length);
+  const sum = r2(out.rows.reduce((s, x) => s + (x.cod || 0), 0));
+  if (totalCod !== null && Math.abs(sum - totalCod) > 0.009) out.problems.push('مجموع المحصّل في الملف ' + totalCod + ' والمقروء ' + sum);
+  return out;
+}
+
+async function shipColPick(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file || _shipCol.busy) return;
+  const box = document.getElementById('shipColBox');
+  _shipCol = { report: null, res: null, busy: true };
+  box.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i> جاري قراءة الملف...</div>';
+  try {
+    const report = shipColParse(await shipColReadPdf(file));
+    if (report.problems.length) throw new Error(report.problems.join(' — '));
+    const res = await apiPost('previewShipCollections', { report }, 90000);
+    if (!res || !res.success) throw new Error(res?.message || 'فشلت المقارنة');
+    _shipCol.report = report; _shipCol.res = res;
+    shipColRender(false);
+  } catch (e) {
+    box.innerHTML = '<div class="empty-state" style="color:#ffb020">⚠️ ' + _invEsc(e.message) + '</div>';
+  }
+  _shipCol.busy = false;
+}
+
+function shipColMessage() {
+  const res = _shipCol.res;
+  const lines = res.lines.filter(l => l.ok && !l.dup && !l.old);
+  return '🧾 تحصيلات شركة الشحن — ' + (_shipCol.report.date || '') + '\n\n' +
+    lines.map(l => 'فاتورة ' + (l.no || l.ref || '—') + ' — ' + l.name + ': ' + l.cod.toFixed(2) + ' − ' + l.sc.toFixed(2) + ' شحن = ' + l.net.toFixed(2)).join('\n') +
+    '\n\nمجموع الصافي: ' + res.net.toFixed(2) + ' درهم\nنسبة مستحقة 10%: ' + res.pct.toFixed(2) + ' درهم';
+}
+
+function shipColRender(saved) {
+  const box = document.getElementById('shipColBox');
+  const res = _shipCol.res;
+  const card = 'border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:.6rem .8rem;margin-bottom:.5rem;font-size:.82rem;line-height:1.9;color:#fff';
+  const note = (color, text) => '<div style="color:' + color + ';font-weight:800">' + text + '</div>';
+  let html = res.lines.map(l => {
+    let state;
+    if (l.dup) state = note('rgba(255,255,255,.45)', saved ? '' : '↩️ اتسجلت قبل كده — مش هتتحسب تاني');
+    else if (!l.found) state = note('#ffb020', '⚠️ مش لاقي الأوردر بالرقم ده — راجعيه' + (l.ok ? ' (داخلة في النسبة)' : ''));
+    else if (Math.abs(l.diff) < 0.01) state = note('#28c864', '✅ دفعت كامل');
+    else if (l.diff < 0) state = note('#ff6b6b', '❌ ناقص ' + (-l.diff).toFixed(2) + ' درهم');
+    else state = note('#ffb020', '➕ زيادة ' + l.diff.toFixed(2) + ' درهم');
+    if (!l.dup && l.old) state += note('#ffb020', 'اتحسبت قبل كده في تاب الفلكي — مش داخلة في النسبة');
+    if (!l.dup && !l.ok) state += note('#ffb020', 'الحالة «' + _invEsc(l.status) + '» — مش داخلة في النسبة');
+    return '<div style="' + card + '"><b>' + (l.no ? 'فاتورة ' + _invEsc(l.no) + ' — ' : '') + _invEsc(l.name) + '</b> <span dir="ltr">' + _invEsc(l.phone) + '</span><br>' +
+      'إجمالي الفاتورة: <b>' + (l.total === null ? '—' : l.total.toFixed(2)) + '</b> · المحصّل: <b>' + l.cod.toFixed(2) + '</b> · بعد الشحن: <b>' + l.net.toFixed(2) + '</b>' +
+      state + '</div>';
+  }).join('');
+  html += '<div style="' + card + ';border-color:#18bfef;font-size:.95rem">مجموع الصافي: <b>' + res.net.toFixed(2) + '</b> درهم<br>نسبتك 10%: <b>' + res.pct.toFixed(2) + '</b> درهم</div>';
+  const btn = 'width:100%;margin-top:.4rem;border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;';
+  const fresh = res.lines.filter(l => !l.dup).length;
+  if (!saved && fresh) html += '<button id="shipColSave" onclick="shipColSave()" style="' + btn + 'background:#1f9d4e">✅ سجّلي في الشيت (' + fresh + ')</button>';
+  if (saved) html += '<div style="color:#28c864;font-weight:800;margin:.5rem 0">✓ اتسجلت في شيت Receipts، تاب «تحصيلات الشحن»</div>';
+  if (res.net > 0) {
+    html += '<button onclick="shipColCopy()" style="' + btn + 'background:#2d3142">📋 انسخي رسالة الفلكي</button>' +
+      '<button onclick="window.open(\'https://api.whatsapp.com/send?text=\' + encodeURIComponent(shipColMessage()), \'_blank\')" style="' + btn + 'background:#25d366">ابعتي للفلكي على واتساب</button>';
+  }
+  box.innerHTML = html;
+}
+
+async function shipColCopy() {
+  try { await navigator.clipboard.writeText(shipColMessage()); toast('اتنسخت ✓', 'success'); }
+  catch (e) { prompt('انسخي الرسالة:', shipColMessage()); }
+}
+
+async function shipColSave() {
+  if (_shipCol.busy || !_shipCol.report) return;
+  const btn = document.getElementById('shipColSave');
+  _shipCol.busy = true; btn.disabled = true; btn.textContent = 'جاري التسجيل...';
+  try {
+    const res = await apiPost('saveShipCollections', { report: _shipCol.report }, 90000);
+    if (!res || !res.success) throw new Error(res?.message || 'فشل التسجيل');
+    _shipCol.res = res;
+    shipColRender(true);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '✅ سجّلي في الشيت';
+    toast('تعذر التسجيل: ' + e.message, 'error');
+  }
+  _shipCol.busy = false;
 }
 </script>
 </body>
