@@ -1555,6 +1555,7 @@
     .menu-item-marinade button.sel { background: #18bfef; border-color: #18bfef; color: #04121b; }
     .menu-item-marinade.need button { border-color: #ff6b6b; }
     .menu-item-marinade.need span { color: #ff6b6b; }
+    .menu-offer-card .menu-item-marinade { display: flex; margin-top: 0; }
     /* ── Offers — one per row, compact wrapped chips instead of stacked lines ── */
     .menu-offers-list {
       display: flex; flex-direction: column; gap: .6rem;
@@ -1589,7 +1590,7 @@
       background: rgba(255,255,255,.06);
       border: 1px solid rgba(255,255,255,.12);
       padding: .2rem .6rem; border-radius: 20px;
-      white-space: nowrap;
+      max-width: 100%;
     }
     /* Always visible (not tied to qty > 0, unlike regular-item notes) —
        it's an instruction about cutting/prep, not an optional add-on. */
@@ -5795,6 +5796,8 @@
       const all = res.items;
       window._opInvoiceNote = all.find(i => i.isInvoiceNote)?.text || '';
       const items = all.filter(i => !i.isInvoiceNote && (i.isDivider || (i.enabled !== false && i.name)));
+      // 'عرض البانيه' asks بانيه / صدور unless admin switched it off.
+      items.forEach(i => { if (i.isOffer && i.breast === undefined && i.id === 'mi_mw4vq66xvjb85q') i.breast = true; });
       window._opMenuItems = items;
       const b = document.getElementById('menuItemsBox');
       if (!items.length) { if (b) b.innerHTML = ''; return; } // image-only menu: nothing to list
@@ -5839,6 +5842,7 @@
               </div>
             </div>
             ${chips ? `<div class="menu-offer-chips">${chips}</div>` : ''}
+            ${_choiceBoxesHtml(item, i)}
             <div class="menu-offer-note-label">برجاء إضافة أي ملاحظات على التقطيع بدون أي تغيير أو إضافة في بنود العرض</div>
             <textarea class="menu-offer-note-input" id="miNote${i}" rows="1"
               placeholder="اكتب ملاحظتك هنا (اختياري)"></textarea>
@@ -5924,6 +5928,7 @@
   const _ITEM_CHOICES = [
     { key: 'marinade', options: ['متبل', 'غير متبل'] },
     { key: 'cut',      options: ['مقطع', 'بدون تقطيع'] },
+    { key: 'breast',   options: ['تقطيع بانيه', 'صدور كاملة'] },
   ];
   function _choiceBoxesHtml(item, i) {
     return _ITEM_CHOICES.filter(c => item[c.key]).map(c => `
@@ -6619,9 +6624,13 @@
       if (qty > 0) {
         // Offers include their bundle contents inline so the vendor/export
         // sheet shows exactly what's in the bundle, not just its title.
-        const contents = item.isOffer && item.offerItems?.length && _ORDER_HIDE_OFFER_CONTENTS.indexOf(item.id) < 0
+        const hidden = _ORDER_HIDE_OFFER_CONTENTS.indexOf(item.id) >= 0;
+        const contents = item.isOffer && item.offerItems?.length && !hidden
           ? ` (${item.offerItems.join('، ')})` : '';
-        const picks = _choiceText(i);
+        let picks = _choiceText(i);
+        // A hidden description still has to say how many kilos: "(3 كيلو صدور كاملة)"
+        const kilos = hidden ? (item.offerItems || []).join(' ').match(/[\d٠-٩]+(?:\.\d+)?\s*كيلو/) : null;
+        if (kilos) picks = picks ? `${kilos[0]} ${picks}` : kilos[0];
         let line = `عدد ${_formatQtyForOrder(qty, item.unit)}` + (_ORDER_OMIT_NAME.indexOf(item.id) >= 0
           ? (picks ? ` — ${picks}` : '')
           : ` — ${item.name}${contents}` + (picks ? ` (${picks})` : ''));
