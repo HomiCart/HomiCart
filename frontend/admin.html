@@ -528,7 +528,8 @@ select option { background:#0d1a28; color:#fff; }
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.35);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
         <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff">📦 تم التوصيل وترحيل</div>
         <div style="font-size:.78rem;color:rgba(255,255,255,.45);margin:.3rem 0 .9rem;line-height:1.7">
-          تراجعي القائمة، وبضغطة واحدة: الأوردرات تتعلّم «تم التوصيل» وتتنقل إلى <b style="color:#fff">packup</b>، وفواتير الفلكي تتكتب في شيت <b style="color:#fff">Receipts</b>.
+          <b style="color:#fff">سجّلي الفواتير</b>: فواتير الفلكي ونسبة الـ10% تتكتب في شيت <b style="color:#fff">Receipts</b>، والأوردرات تفضل مكانها.<br>
+          <b style="color:#fff">رحّلي</b>: الأوردرات تتعلّم «تم التوصيل» وتتنقل إلى <b style="color:#fff">packup</b>.
         </div>
         <button onclick="openArchive()"
           style="background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.9rem;font-weight:800;padding:.7rem 1.4rem;border-radius:10px;cursor:pointer">
@@ -4313,7 +4314,7 @@ function mvPrint(key) {
 <div id="arcModal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.75);overflow:auto;padding:1rem">
   <div style="max-width:720px;margin:0 auto;background:#15161c;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:1.2rem;color:#fff" dir="rtl">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem">
-      <div style="font-family:'Alexandria',sans-serif;font-weight:800">📦 تم التوصيل وترحيل</div>
+      <div style="font-family:'Alexandria',sans-serif;font-weight:800">🧾 الفواتير والترحيل</div>
       <button onclick="closeArchive()" style="background:none;border:none;color:#fff;font-size:1.4rem;cursor:pointer">×</button>
     </div>
     <div id="arcBody" style="margin-top:.8rem"></div>
@@ -4361,7 +4362,7 @@ function renderArchive() {
       '<input type="checkbox" ' + (o.on ? 'checked' : '') + ' onchange="_arc.orders[' + i + '].on=this.checked;renderArchiveSummary()" style="width:18px;height:18px">' +
       '<input value="' + _invEsc(o.no) + '" placeholder="رقم" inputmode="numeric" oninput="_arc.orders[' + i + '].no=this.value.trim();renderArchiveSummary()" style="' + inp + ';width:52px;text-align:center">' +
       '<div style="flex:1;min-width:0;font-size:.82rem">' + _invEsc(o.name) +
-      '<div style="font-size:.7rem;' + warn + '">' + _invEsc(ARC_STATUS[o.status] || o.status) + (o.ship ? ' · 🚚 شحن' : '') + '</div></div>' +
+      '<div style="font-size:.7rem;' + warn + '">' + _invEsc(ARC_STATUS[o.status] || o.status) + (o.ship ? ' · 🚚 شحن' : '') + (o.recorded ? ' · 🧾 فاتورتها اتسجلت' : '') + '</div></div>' +
       '<div style="font-size:.82rem;white-space:nowrap">' + o.total + ' درهم</div></div>';
   });
   html += '<div id="arcSummary" style="margin-top:1rem"></div>';
@@ -4371,10 +4372,15 @@ function renderArchive() {
 
 function arcAll(on) { _arc.orders.forEach(o => o.on = on); renderArchive(); }
 
+// ticked Falaki invoices that are not in Receipts yet (shipping ones never go there)
+function arcNewInvoices() {
+  return _arc.orders.filter(o => o.on && o.store === 'AlFalaki' && !o.ship && !o.recorded);
+}
+
 // the same merge the server does: one Receipts line per customer number
 function arcFalakiRows() {
   const map = {}, out = [];
-  _arc.orders.filter(o => o.on && o.store === 'AlFalaki' && !o.ship).forEach(o => {
+  arcNewInvoices().forEach(o => {
     const k = o.no ? o.no + '|' + o.phone : o.orderId;
     if (!map[k]) { map[k] = { no: o.no, total: 0, fee: 0 }; out.push(map[k]); }
     map[k].total = Math.round((map[k].total + o.total) * 100) / 100;
@@ -4402,17 +4408,47 @@ function renderArchiveSummary() {
     if (rows.some(r => !r.no || !r.total)) html += '<div style="color:#ffb020;font-size:.75rem;margin-top:.3rem">⚠️ فيه فاتورة من غير رقم أو إجماليها صفر — راجعيها</div>';
   }
   const shipCount = _arc.orders.filter(o => o.on && o.ship).length;
+  const oldCount = _arc.orders.filter(o => o.on && o.recorded).length;
+  if (oldCount) html += '<div style="color:rgba(255,255,255,.55);font-size:.75rem;margin-top:.5rem">🧾 ' + oldCount + ' أوردر فاتورته اتسجلت قبل كده ومش هتتكتب تاني</div>';
   if (shipCount) html += '<div style="color:#18bfef;font-size:.75rem;margin-top:.5rem">🚚 ' + shipCount + ' أوردر شحن: هيترحّلوا بس مش هيتكتبوا في تاب الفلكي — بيتحسبوا من تقرير شركة الشحن</div>';
+  const btnCss = 'width:100%;border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;';
+  html += '<button id="arcRec" onclick="runRecord()" ' + (rows.length ? '' : 'disabled') +
+    ' style="' + btnCss + 'margin-top:1rem;background:linear-gradient(135deg,#18bfef,#0f86ab);opacity:' + (rows.length ? 1 : .4) + '">🧾 سجّلي الفواتير بس (' + rows.length + ')</button>' +
+    '<div style="font-size:.72rem;color:rgba(255,255,255,.5);text-align:center;margin-top:.3rem">الأوردرات هتفضل مكانها</div>';
   html += '<button id="arcGo" onclick="runArchive()" ' + (count ? '' : 'disabled') +
-    ' style="width:100%;margin-top:1rem;background:linear-gradient(135deg,#28c864,#1f9d4e);border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;opacity:' + (count ? 1 : .4) + '">✅ رحّلي ' + count + ' أوردر</button>';
+    ' style="' + btnCss + 'margin-top:1.2rem;background:linear-gradient(135deg,#28c864,#1f9d4e);opacity:' + (count ? 1 : .4) + '">📦 رحّلي ' + count + ' أوردر لـ packup</button>';
+  if (rows.length) html += '<div style="font-size:.72rem;color:#ffb020;text-align:center;margin-top:.3rem">⚠️ الترحيل هيسجّل كمان الـ' + rows.length + ' فاتورة اللي لسه متسجلتش</div>';
   box.innerHTML = html;
+}
+
+async function runRecord() {
+  const sel = arcNewInvoices(), n = arcFalakiRows().length;
+  if (!sel.length || _arc.busy) return;
+  if (!_arc.date) { toast('اختاري التاريخ', 'error'); return; }
+  if (!confirm('هيتكتب ' + n + ' فاتورة فلكي في Receipts، والأوردرات هتفضل مكانها.\nتأكيد؟')) return;
+  const btn = document.getElementById('arcRec');
+  _arc.busy = true; btn.disabled = true; btn.textContent = 'جاري التسجيل...';
+  document.getElementById('arcGo').disabled = true;
+  try {
+    const res = await apiPost('recordReceipts', { date: _arc.date, items: sel.map(o => ({ store: o.store, orderId: o.orderId, no: o.no })) }, 120000);
+    if (!res || !res.success) throw new Error(res?.message || 'فشل التسجيل');
+    _arc.busy = false;
+    sel.forEach(o => o.recorded = true);
+    renderArchive();   // keeps her ticks
+    toast('اتسجل ' + res.receipts + ' فاتورة فلكي ✓', 'success');
+  } catch (e) {
+    _arc.busy = false;
+    toast('تعذر التسجيل: ' + e.message, 'error');
+    openArchive();
+  }
 }
 
 async function runArchive() {
   const sel = _arc.orders.filter(o => o.on);
   if (!sel.length || _arc.busy) return;
   if (!_arc.date) { toast('اختاري التاريخ', 'error'); return; }
-  if (!confirm('هيتعلّم ' + sel.length + ' أوردر «تم التوصيل» ويتنقلوا إلى packup.\nتأكيد؟')) return;
+  const fresh = arcFalakiRows().length;
+  if (!confirm('هيتعلّم ' + sel.length + ' أوردر «تم التوصيل» ويتنقلوا إلى packup' + (fresh ? '، وهيتسجل ' + fresh + ' فاتورة فلكي' : '') + '.\nتأكيد؟')) return;
   const btn = document.getElementById('arcGo');
   _arc.busy = true; btn.disabled = true; btn.textContent = 'جاري الترحيل...';
   try {
