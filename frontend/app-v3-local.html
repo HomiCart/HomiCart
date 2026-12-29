@@ -5989,6 +5989,7 @@
   // up that could never be sent.
   function _blockIfClosed() {
     if (isOrderWindowOpen()) return false;
+    _logClosedVisit(true);
     const when = _formatNextBatchDate(window._batchNextStart);
     showOrderAlert('🔒 الطلب مقفول حاليًا، وسيتم فتح التجميع قريبًا' + (when ? ' — يبدأ: ' + when : ''));
     return true;
@@ -7566,8 +7567,22 @@
   let _cdInterval   = null;
   let _cdEndTime    = null;
   let _pollInterval = null; // polls server to detect manual admin close
+  let _cdStoreKey   = '';   // sheet name of the store whose window is on screen
   let _cdIntroTimer    = null;
   let _cdIntroExpanded = false; // show the full bar for a few seconds on entry so its purpose is clear
+
+  // Tells the admin who came while the store was closed (only a number this
+  // phone already knows). tried = she also tried to add something to her order.
+  const _visitsSent = {};
+  function _logClosedVisit(tried) {
+    const phone = _getSavedPhone(), store = _cdStoreKey;
+    if (!phone || !store) return;
+    const tag = store + '|' + phone + '|' + (tried ? 1 : 0);
+    if (_visitsSent[tag]) return;
+    _visitsSent[tag] = true;
+    _callScript('logClosedVisit', { phone, store, tried: tried ? '1' : '' }, 20000)
+      .catch(() => { delete _visitsSent[tag]; });
+  }
 
   // Called on page boot — no API needed
   function loadOrderWindow() { return Promise.resolve(); }
@@ -7577,6 +7592,7 @@
     // FIX: use sheet name (matches what admin saves) not folder name
     // e.g. 'Al Rokn AL masry' → 'AlRoknAlMasry'
     const apiKey = SHEET_NAMES[storeKey] || storeKey;
+    _cdStoreKey = apiKey;
 
     // Hide any previous notice/countdown and show the phone form while we
     // check — avoids flashing stale info for a split second on every store.
@@ -7602,6 +7618,7 @@
           } else {
             setBatchClosedNotice(res.phase, null, null);
           }
+          if (apiKey === _cdStoreKey) _logClosedVisit(false);
         } else if (res.end) {
           const live = new Date(res.end);
           if (!isNaN(live.getTime())) { _cdEndTime = live; startCountdown(); }
@@ -7708,20 +7725,19 @@
         clearInterval(_cdInterval);
         if (_pollInterval) { clearInterval(_pollInterval); _pollInterval = null; }
 
-        // Auto-close: New → Preparing on server
-        window._batchPhase = 'closed';
-        const storeKey = SHEET_NAMES[window._currentStore?.folder] || '';
-        if (storeKey) {
-          _callScript('closeBatch', { store: storeKey }, 30000)
-            .then(r => console.log('[Batch] Auto-closed:', r?.message))
-            .catch(e => console.warn('[Batch] Auto-close failed:', e.message))
-            .finally(() => {
-              // Hide timer 2 seconds after auto-close attempt
-              setTimeout(() => hideCountdown(), 2000);
-            });
-        } else {
-          setTimeout(() => hideCountdown(), 2000);
-        }
+        // The SERVER closes the batch (a trigger runs every minute). A customer
+        // page must never do it: an old tab or a wrong phone clock would shut
+        // the shop for everyone. Here we only ask the server where it stands.
+        const key = _cdStoreKey;
+        _callScript('getStoreOrderWindow', { store: key }, 12000)
+          .then(r => {
+            if (!r?.success || key !== _cdStoreKey) return;
+            window._batchPhase = r.phase;
+            _applyOrderWindowGating();
+            if (r.phase === 'closed') { setBatchClosedNotice(r.phase, null, null); _logClosedVisit(false); }
+          })
+          .catch(() => { window._batchPhase = 'closed'; })
+          .finally(() => setTimeout(() => hideCountdown(), 2000));
         return;
       }
 

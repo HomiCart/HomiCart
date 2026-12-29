@@ -506,6 +506,19 @@ select option { background:#0d1a28; color:#fff; }
         <div id="masterResult" style="margin-top:.9rem;font-size:.82rem;line-height:1.9"></div>
       </div>
 
+      <!-- ══ VISITS WHILE CLOSED ══ -->
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,165,0,.25);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #ffa500">
+        <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff">🚪 مين دخل والدورة مقفولة</div>
+        <div style="font-size:.78rem;color:rgba(255,255,255,.45);margin:.3rem 0 .9rem;line-height:1.7">
+          أرقام اللي فتحوا متجر وهو مقفول. «حاولت تطلب» يعني ضافت صنف واتقالها إن الطلب مقفول، ودي بيوصلك بيها إيميل على طول.
+        </div>
+        <button id="closedVisitsBtn" onclick="loadClosedVisits()"
+          style="background:linear-gradient(135deg,#f59e0b,#d97706);border:none;color:#fff;font-family:'Alexandria',sans-serif;font-size:.9rem;font-weight:800;padding:.7rem 1.4rem;border-radius:10px;cursor:pointer">
+          <i class="fas fa-rotate"></i> تحميل القائمة
+        </button>
+        <div id="closedVisitsList" style="margin-top:1rem;max-height:420px;overflow:auto"></div>
+      </div>
+
       <!-- ══ MULTI-VENDOR DELIVERY CARD ══ -->
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,165,0,.2);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #f59e0b">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem">
@@ -1529,7 +1542,7 @@ async function reactivateBatch(storeKey) {
 async function closeBatchAdmin(storeKey) {
   if (!confirm('إغلاق الدورة الحالية؟\n\nجميع الطلبات "جديدة" ستتحول إلى "جاري التحضير".')) return;
   try {
-    const res = await api('closeBatch', { store: storeKey });
+    const res = await api('closeBatch', { store: storeKey, manual: '1' });
     if (res.success) {
       toast(`✓ تم الإغلاق — ${res.ordersUpdated} طلب تحول لـ "جاري التحضير"`, 'success');
       loadBatchStatus(storeKey);
@@ -2662,7 +2675,7 @@ async function masterBatch(kind) {
         if (!b.success) throw new Error(b.message || 'فشل إنشاء الدورة');
         ok(p.name, 'دورة جديدة' + (b.autoClosedOrders > 0 ? ' — ' + b.autoClosedOrders + ' طلب تحول لـ"جاري التحضير"' : ''));
       } else if (kind === 'close') {
-        const c = await api('closeBatch', { store: p.key }, 30000);
+        const c = await api('closeBatch', { store: p.key, manual: '1' }, 30000);
         if (!c.success) throw new Error(c.message || 'فشل الإغلاق');
         ok(p.name, 'اتقفلت — ' + (c.ordersUpdated || 0) + ' طلب تحول لـ"جاري التحضير"');
       } else {
@@ -2693,6 +2706,35 @@ async function masterBatch(kind) {
   render('');
   btns.forEach(b => b.disabled = false);
   toast(good === picked.length ? '✓ تم لكل المتاجر (' + good + ')' : 'تم ' + good + ' من ' + picked.length + ' — راجعي النتيجة تحت', good === picked.length ? 'success' : 'error');
+}
+
+// ════════════════════════════════════════════════════════
+//  VISITS WHILE CLOSED — numbers that opened a closed store
+// ════════════════════════════════════════════════════════
+async function loadClosedVisits() {
+  const box = document.getElementById('closedVisitsList');
+  const btn = document.getElementById('closedVisitsBtn');
+  btn.disabled = true;
+  box.innerHTML = '<div style="color:rgba(255,255,255,.5)">⏳ جاري التحميل...</div>';
+  try {
+    const res = await api('getClosedVisits', {}, 25000);
+    if (!res.success) throw new Error(res.message || 'تعذر التحميل');
+    box.innerHTML = res.visits.length ? res.visits.map(v => {
+      const wa = 'https://api.whatsapp.com/send?phone=971' + String(v.phone).replace(/\D/g, '').replace(/^0/, '');
+      return '<div style="display:flex;gap:.7rem;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:.6rem 0;border-bottom:1px solid rgba(255,255,255,.08)">' +
+        '<div style="font-size:.85rem;color:#fff;line-height:1.8">' +
+          '<b>' + _mvEsc(v.name || 'رقم مش متسجل') + '</b> · <span dir="ltr">' + _mvEsc(v.phone) + '</span>' +
+          (v.tried ? ' <span style="color:#ff8a8a;font-weight:800">· حاولت تطلب</span>' : '') +
+          '<div style="font-size:.74rem;color:rgba(255,255,255,.45)">' + _mvEsc(v.store) + ' · <span dir="ltr">' + _mvEsc(v.last) + '</span>' +
+            (v.count > 1 ? ' · دخلت ' + v.count + ' مرات' : '') + '</div>' +
+        '</div>' +
+        '<a href="' + wa + '" target="_blank" rel="noopener" style="background:rgba(40,200,100,.15);border:1px solid rgba(40,200,100,.5);color:#28c864;padding:.4rem .9rem;border-radius:9px;text-decoration:none;font-size:.8rem;font-weight:800"><i class="fab fa-whatsapp"></i> واتساب</a>' +
+      '</div>';
+    }).join('') : '<div style="color:rgba(255,255,255,.4)">لسه مفيش حد دخل والدورة مقفولة</div>';
+  } catch (e) {
+    box.innerHTML = '<div style="color:#ff8a8a">' + _mvEsc(e.message) + '</div>';
+  }
+  btn.disabled = false;
 }
 
 // ════════════════════════════════════════════════════════
