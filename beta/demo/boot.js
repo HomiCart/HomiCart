@@ -19,8 +19,13 @@
     demo.reset();
     window.HCSeed(demo, ask);
     demo.save();
+    localStorage.setItem('seededAt', Date.now());
   }
-  function ready() { if (!demo.load()) seed(); }
+  // the pretend collection stays open 5 days, so start over before it runs out
+  function ready() {
+    const old = Date.now() - Number(localStorage.getItem('seededAt') || 0) > 4 * 864e5;
+    if (!demo.load() || old) seed();
+  }
   ready();
   window.HCDemo.restart = () => {
     Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).forEach(k => del.call(localStorage, k));
