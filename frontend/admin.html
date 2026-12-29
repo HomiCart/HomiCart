@@ -4333,7 +4333,8 @@ async function openArchive() {
   try {
     const res = await api('getArchiveList', {}, 45000);
     if (!res || !res.success) throw new Error(res?.message || 'فشل التحميل');
-    _arc.orders = (res.orders || []).map(o => ({ ...o, on: true }));
+    // ticked only when she already marked it delivered / sent to shipping
+    _arc.orders = (res.orders || []).map(o => ({ ...o, on: o.status === 'Delivered' || o.status === 'Shipped' }));
     _arc.orders.sort((a, b) => a.store.localeCompare(b.store) || (parseFloat(a.no) || 1e9) - (parseFloat(b.no) || 1e9));
     _arc.date = res.today;
     renderArchive();
