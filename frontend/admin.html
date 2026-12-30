@@ -541,7 +541,7 @@ select option { background:#0d1a28; color:#fff; }
       <div style="background:rgba(255,255,255,.04);border:1px solid rgba(40,200,100,.35);border-radius:14px;padding:1.4rem;margin-bottom:1.5rem;border-top:3px solid #28c864">
         <div style="font-family:'Alexandria',sans-serif;font-size:1rem;font-weight:800;color:#fff">📦 تم التوصيل وترحيل</div>
         <div style="font-size:.78rem;color:rgba(255,255,255,.45);margin:.3rem 0 .9rem;line-height:1.7">
-          <b style="color:#fff">سجّلي الفواتير</b>: فواتير الفلكي ونسبة الـ10% تتكتب في شيت <b style="color:#fff">Receipts</b>، والأوردرات تفضل مكانها.<br>
+          <b style="color:#fff">سجّلي فواتير الفلكي</b>: فواتير الفلكي بس (الركن المصري لأ) ونسبة الـ10% تتكتب في شيت <b style="color:#fff">Receipts</b>، والأوردرات تفضل مكانها.<br>
           <b style="color:#fff">رحّلي</b>: الأوردرات تتعلّم «تم التوصيل» وتتنقل إلى <b style="color:#fff">packup</b>.
         </div>
         <button onclick="openArchive()"
@@ -4455,7 +4455,7 @@ function renderArchiveSummary() {
   if (shipCount) html += '<div style="color:#18bfef;font-size:.75rem;margin-top:.5rem">🚚 ' + shipCount + ' أوردر شحن: هيترحّلوا بس مش هيتكتبوا في تاب الفلكي — بيتحسبوا من تقرير شركة الشحن</div>';
   const btnCss = 'width:100%;border:none;color:#fff;font-family:\'Alexandria\',sans-serif;font-weight:800;padding:.8rem;border-radius:10px;cursor:pointer;';
   html += '<button id="arcRec" onclick="runRecord()" ' + (rows.length ? '' : 'disabled') +
-    ' style="' + btnCss + 'margin-top:1rem;background:linear-gradient(135deg,#18bfef,#0f86ab);opacity:' + (rows.length ? 1 : .4) + '">🧾 سجّلي الفواتير بس (' + rows.length + ')</button>' +
+    ' style="' + btnCss + 'margin-top:1rem;background:linear-gradient(135deg,#18bfef,#0f86ab);opacity:' + (rows.length ? 1 : .4) + '">🧾 سجّلي فواتير الفلكي بس (' + rows.length + ')</button>' +
     '<div style="font-size:.72rem;color:rgba(255,255,255,.5);text-align:center;margin-top:.3rem">الأوردرات هتفضل مكانها</div>';
   html += '<button id="arcGo" onclick="runArchive()" ' + (count ? '' : 'disabled') +
     ' style="' + btnCss + 'margin-top:1.2rem;background:linear-gradient(135deg,#28c864,#1f9d4e);opacity:' + (count ? 1 : .4) + '">📦 رحّلي ' + count + ' أوردر لـ packup</button>';
