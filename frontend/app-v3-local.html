@@ -5729,10 +5729,34 @@
     // fast submit through with the delivery line silently missing (confirmed
     // on a live AlFalaki order, 2026-09-28: totaled items only, no fee line).
     window._opDeliveryOptionsLoaded = false;
-    const deliveryOptionsPromise = _callScript('getDeliveryOptions', { store: _noteStore }, 6000).then(res => {
+    window._opDeliveryOptionsFailed = false;
+    const deliveryOptionsPromise = _loadDeliveryOptions(_noteStore);
+
+    // Load menu items in background
+    window._opInvoiceNote = '';
+    const menuItemsPromise = _loadMenuItems(_noteStore);
+
+    // Callers that need to act only once menu items + delivery options have
+    // actually loaded (e.g. prefilling quantity cards when editing an order)
+    // can await this instead of guessing with a fixed setTimeout — the real
+    // network calls above can take much longer than a few hundred ms.
+    return Promise.all([deliveryOptionsPromise, menuItemsPromise]);
+  }
+
+  /* ── Delivery options. "Loaded" is set only by a real answer from the server:
+        a failed or timed-out request used to count as "no delivery fee", and
+        the order (or an edit of it) was saved without the fee (confirmed on a
+        live AlRoknAlMasry order edit, 2026-12-28). ── */
+  function _loadDeliveryOptions(sheetName, attempt = 1) {
+    const stillHere = () => window._opStore && window._opStore.sheetName === sheetName;
+    window._opDeliveryOptionsFailed = false;
+    return _callScript('getDeliveryOptions', { store: sheetName }, attempt === 1 ? 8000 : 15000).then(res => {
+      if (!res || res.success === false || !res.config) throw new Error((res && res.message) || 'رد غير صالح من الخادم');
+      if (!stillHere()) return;
       window._opDeliveryOptionsLoaded = true;
-      const cfg = res?.config;
+      const cfg = res.config;
       const box = document.getElementById('deliveryOptionsBox');
+      if (box) box.innerHTML = '';
       if (!box || !cfg?.enabled || !Array.isArray(cfg.options) || !cfg.options.length) return;
       window._opDeliveryOptions = cfg.options;
 
@@ -5767,17 +5791,14 @@
             }).join('')}
           </div>
         </div>`;
-    }).catch(() => { window._opDeliveryOptionsLoaded = true; });
-
-    // Load menu items in background
-    window._opInvoiceNote = '';
-    const menuItemsPromise = _loadMenuItems(_noteStore);
-
-    // Callers that need to act only once menu items + delivery options have
-    // actually loaded (e.g. prefilling quantity cards when editing an order)
-    // can await this instead of guessing with a fixed setTimeout — the real
-    // network calls above can take much longer than a few hundred ms.
-    return Promise.all([deliveryOptionsPromise, menuItemsPromise]);
+    }).catch(() => {
+      if (!stillHere()) return;
+      if (attempt < 3) return _loadDeliveryOptions(sheetName, attempt + 1);
+      window._opDeliveryOptionsFailed = true;
+      const box = document.getElementById('deliveryOptionsBox');
+      if (box) box.innerHTML = `<div class="menu-items-status">تعذر تحميل بيانات التوصيل
+        <button type="button" onclick="_loadDeliveryOptions('${sheetName}')">إعادة المحاولة</button></div>`;
+    });
   }
 
   /* ── Fetch + render the priced items. The menu IS the order form now, so a
@@ -6931,6 +6952,7 @@
       // Don't let a fast click race the delivery-options fetch — that's how
       // an order could end up saved with no delivery fee line at all (see
       // orderNow/_opDeliveryOptionsLoaded).
+      if (window._opDeliveryOptionsFailed) _loadDeliveryOptions(window._opStore.sheetName);
       fail('برجاء الانتظار لحظة... جاري تحميل بيانات التوصيل');
       return;
     }
