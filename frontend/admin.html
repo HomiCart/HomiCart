@@ -3700,7 +3700,8 @@ function invButtons() {
      <button id="invBtnImg" class="fb-btn" onclick="invImage()" style="padding:.6rem 1rem;border-color:rgba(24,191,239,.5);color:#7fd8f7">📷 الفاتورة</button>` +
     (o.isShipping && !o.deliveryNo ? `<button id="invBtnNo" class="fb-btn" onclick="invGiveNo()" style="padding:.6rem 1rem;border-color:rgba(255,176,32,.6);color:#ffc24d">🔢 ادّي رقم</button>` : '') +
     (o.isShipping ? `<button id="invBtnCust" class="fb-btn" onclick="invCustMsg()" style="padding:.6rem 1rem;border-color:rgba(37,211,102,.6);color:#4be08a">📲 رسالة للعميلة</button>` : '') +
-    (o.isShipping ? `<button id="invBtnShip" class="fb-btn" onclick="invShipMsg()" style="padding:.6rem 1rem;border-color:rgba(160,120,255,.5);color:#c4aeff">📝 رسالة الشحن</button>` : '');
+    (o.isShipping ? `<button id="invBtnShip" class="fb-btn" onclick="invShipMsg()" style="padding:.6rem 1rem;border-color:rgba(160,120,255,.5);color:#c4aeff">📝 رسالة الشحن</button>` : '') +
+    (_inv.store === 'AlFalaki' ? `<button id="invBtnStore" class="fb-btn" onclick="invStoreMsg()" style="padding:.6rem 1rem;border-color:rgba(255,120,90,.6);color:#ff9d80">🐔 رسالة للفلكي</button>` : '');
 }
 
 function invDrawRows() {
@@ -3921,6 +3922,18 @@ async function invShipMsg() {
   const c = _inv.cur; if (!c) return;
   if (!(await invSave())) return;
   const msg = invShipText(c.order);
+  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(msg), '_blank');
+  try { await navigator.clipboard.writeText(msg); } catch (e) {}
+}
+
+// the store's message — same text as column «رسالة التاجر» of the collection sheet
+function invStoreText(o) {
+  return (o.deliveryNo ? '🧾 رقم ' + o.deliveryNo + '\n' : '') + '🛒 الاوردر 👇\n' + String(o.items || '').trim() + '\n---------------------------';
+}
+async function invStoreMsg() {
+  const c = _inv.cur; if (!c) return;
+  if (!(await invSave())) return;
+  const msg = invStoreText(c.order);
   window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(msg), '_blank');
   try { await navigator.clipboard.writeText(msg); } catch (e) {}
 }
